@@ -130,7 +130,6 @@ tar czf miragepot-offline-bundle.tar.gz \
   grafana/ \
   scripts/ \
   docs/ \
-  requirements.txt \
   pyproject.toml \
   README.md \
   LICENSE \

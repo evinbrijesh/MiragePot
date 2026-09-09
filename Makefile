@@ -1,7 +1,7 @@
 # MiragePot Makefile
 # Common commands for development and running the honeypot
 
-.PHONY: help install install-dev run server dashboard test lint format clean demo
+.PHONY: help install install-dev run server dashboard test test-cov lint format clean demo check
 
 # Default target
 help:
@@ -17,8 +17,10 @@ help:
 	@echo "  dashboard    Start only the Streamlit dashboard"
 	@echo "  demo         Start full Docker stack for demos (with cold start verification)"
 	@echo "  test         Run tests"
+	@echo "  test-cov     Run tests with coverage"
 	@echo "  lint         Run linters (ruff, mypy)"
 	@echo "  format       Format code with black"
+	@echo "  check        Run lint + tests together (CI equivalent)"
 	@echo "  clean        Remove build artifacts and caches"
 	@echo ""
 	@echo "Prerequisites:"
@@ -58,6 +60,9 @@ lint:
 format:
 	black miragepot/ tests/
 	ruff check --fix miragepot/ tests/
+
+# Combined check (lint + tests) — CI equivalent
+check: lint test
 
 # Cleanup
 clean:

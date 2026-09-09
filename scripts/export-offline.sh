@@ -108,7 +108,6 @@ touch "$TEMP_DIR/MiragePot/data/logs/.gitkeep"
 
 # Copy root files
 cp .env.docker.example "$TEMP_DIR/MiragePot/"
-cp requirements.txt "$TEMP_DIR/MiragePot/"
 cp pyproject.toml "$TEMP_DIR/MiragePot/"
 cp README.md "$TEMP_DIR/MiragePot/"
 cp LICENSE "$TEMP_DIR/MiragePot/" 2>/dev/null || true

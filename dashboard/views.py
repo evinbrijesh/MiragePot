@@ -1,0 +1,1241 @@
+"""Render functions (views) for the MiragePot dashboard pages."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import hashlib
+import urllib.request
+import urllib.error
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import streamlit as st
+import pandas as pd
+
+try:
+    import plotly.express as px
+    import plotly.graph_objects as go
+
+    PLOTLY_AVAILABLE = True
+except ImportError:
+    PLOTLY_AVAILABLE = False
+
+from .utils import (
+    LOGGER,
+    BASE_DIR,
+    LOG_DIR,
+    TAGS_FILE,
+    LIVE_SESSION_FILE,
+    ATTACK_STAGES,
+    PLOTLY_AVAILABLE as _PLOTLY_AVAILABLE,
+    GEOIP_AVAILABLE,
+    load_session_logs,
+    load_session_tags,
+    save_session_tags,
+    load_live_sessions,
+    threat_color,
+    risk_badge,
+    format_duration,
+    parse_timestamp,
+    extract_ssh_client_type,
+    get_session_risk_level,
+    count_injection_attempts,
+    get_most_suspicious_command,
+    get_geo_info_via_api,
+    batch_geolocate_ips,
+)
+
+
+
+# ============================================================================
+# Page Components
+# ============================================================================
+
+
+def render_live_sessions_panel(sessions: List[Dict[str, Any]]) -> None:
+    """Render the live sessions streaming panel."""
+    st.markdown("### Live Sessions")
+
+    live_sessions = load_live_sessions()
+
+    if not live_sessions:
+        # Show recent active sessions as approximation
+        recent_cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+        active = []
+        for sess in sessions[:20]:
+            login_time = parse_timestamp(sess.get("login_time", ""))
+            logout_time = sess.get("logout_time")
+            if login_time and not logout_time:
+                active.append(sess)
+            elif login_time and login_time > recent_cutoff:
+                active.append(sess)
+
+        live_sessions = active[:5]
+
+    # Live stats
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("Active Sessions", len(live_sessions))
+    with col2:
+        total_cmds = sum(len(s.get("commands", [])) for s in live_sessions)
+        st.metric("Commands (Active)", total_cmds)
+    with col3:
+        if live_sessions:
+            latest = max(
+                (parse_timestamp(s.get("login_time", "")) for s in live_sessions),
+                default=None,
+            )
+            if latest:
+                st.metric("Latest Activity", latest.strftime("%H:%M:%S"))
+            else:
+                st.metric("Latest Activity", "N/A")
+        else:
+            st.metric("Latest Activity", "No active sessions")
+
+    # Live stream window
+    if live_sessions:
+        st.markdown("#### Live Terminal Feed")
+
+        # Aggregate recent commands from all active sessions
+        all_cmds = []
+        for sess in live_sessions:
+            ip = sess.get("attacker_ip", "unknown")
+            for cmd in sess.get("commands", [])[-10:]:  # Last 10 per session
+                ts = cmd.get("timestamp", "")
+                all_cmds.append(
+                    {
+                        "timestamp": ts,
+                        "ip": ip,
+                        "command": cmd.get("command", ""),
+                        "response": cmd.get("response", "")[:200],  # Truncate
+                    }
+                )
+
+        # Sort by timestamp and take most recent
+        all_cmds.sort(key=lambda x: x["timestamp"], reverse=True)
+        recent_cmds = all_cmds[:15]
+
+        # Build HTML with inline CSS
+        terminal_html = """
+        <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            font-family: 'Monaco', 'Consolas', monospace;
+        }
+        .live-terminal {
+            background: #0d0d0d;
+            border-radius: 8px;
+            padding: 15px;
+            font-size: 12px;
+            max-height: 280px;
+            overflow-y: auto;
+            border: 1px solid #333;
+        }
+        .live-cmd {
+            color: #00ff00;
+            margin: 5px 0;
+        }
+        .live-time {
+            color: #666;
+            margin-right: 10px;
+        }
+        .live-ip {
+            color: #00d9ff;
+            margin-right: 10px;
+        }
+        .live-response {
+            color: #ccc;
+            margin-left: 20px;
+            white-space: pre-wrap;
+        }
+        </style>
+        <div class="live-terminal">
+        """
+
+        for cmd in reversed(recent_cmds):
+            ts = cmd["timestamp"]
+            if ts:
+                try:
+                    dt = parse_timestamp(ts)
+                    time_str = dt.strftime("%H:%M:%S") if dt else ts[:19]
+                except (ValueError, TypeError, AttributeError) as e:
+                    LOGGER.warning("Failed to parse command timestamp %s: %s", ts, e)
+                    time_str = ts[:19]
+            else:
+                time_str = "??:??:??"
+
+            terminal_html += f"""
+            <div class="live-cmd">
+                <span class="live-time">[{time_str}]</span>
+                <span class="live-ip">{cmd["ip"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</span>
+                root@{os.environ.get("MIRAGEPOT_HOSTNAME", "miragepot")}:~# {cmd["command"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}
+            </div>
+            """
+            if cmd["response"]:
+                resp = cmd["response"].replace("<", "&lt;").replace(">", "&gt;")
+                terminal_html += f'<div class="live-response">{resp}</div>'
+
+        terminal_html += "</div>"
+
+        # Use st.components for better HTML rendering
+        import streamlit.components.v1 as components
+
+        components.html(terminal_html, height=320, scrolling=True)
+    else:
+        st.info("No active sessions. Waiting for attackers...")
+
+
+def render_filters_panel(sessions: List[Dict[str, Any]]) -> Tuple[List[Dict], Dict]:
+    """Render filtering and search controls, return filtered sessions."""
+    st.markdown("### Filters & Search")
+
+    with st.expander("Filter Sessions", expanded=False):
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            # IP filter
+            all_ips = sorted(set(s.get("attacker_ip", "") for s in sessions))
+            ip_filter = st.multiselect("Attacker IP", options=all_ips, default=[])
+
+            # Risk level filter
+            risk_filter = st.multiselect(
+                "Risk Level", options=["low", "medium", "high", "critical"], default=[]
+            )
+
+        with col2:
+            # Threat score filter
+            min_threat = st.slider("Min Threat Score", 0, 100, 0)
+
+            # Has downloads filter
+            has_downloads = st.checkbox("Has Download Attempts")
+
+            # Has injection attempts
+            has_injection = st.checkbox("Has Injection Attempts")
+
+        with col3:
+            # Duration filter
+            min_duration = st.number_input("Min Duration (seconds)", 0, 10000, 0)
+
+            # Command count filter
+            min_commands = st.number_input("Min Commands", 0, 1000, 0)
+
+        # Command search
+        command_search = st.text_input("Search Commands (regex)", "")
+
+    # Apply filters
+    filtered = sessions.copy()
+
+    if ip_filter:
+        filtered = [s for s in filtered if s.get("attacker_ip") in ip_filter]
+
+    if risk_filter:
+        filtered = [s for s in filtered if get_session_risk_level(s) in risk_filter]
+
+    if min_threat > 0:
+        filtered = [
+            s
+            for s in filtered
+            if any(
+                c.get("threat_score", 0) >= min_threat for c in s.get("commands", [])
+            )
+        ]
+
+    if has_downloads:
+        filtered = [s for s in filtered if s.get("download_attempts")]
+
+    if has_injection:
+        filtered = [s for s in filtered if count_injection_attempts(s) > 0]
+
+    if min_duration > 0:
+        filtered = [
+            s for s in filtered if (s.get("duration_seconds") or 0) >= min_duration
+        ]
+
+    if min_commands > 0:
+        filtered = [s for s in filtered if len(s.get("commands", [])) >= min_commands]
+
+    if command_search:
+        # P4-11: Guard against ReDoS by (a) capping pattern length so catastrophic
+        # patterns cannot be submitted, and (b) compiling+running the regex inside a
+        # short-lived thread so a runaway match times out instead of hanging the UI.
+        _MAX_PATTERN_LEN = 200
+        if len(command_search) > _MAX_PATTERN_LEN:
+            st.warning(f"Search pattern too long (max {_MAX_PATTERN_LEN} characters).")
+        else:
+            try:
+                pattern = re.compile(command_search, re.IGNORECASE)
+
+                def _match_sessions(_pattern: re.Pattern, _sessions: list) -> list:
+                    return [
+                        s
+                        for s in _sessions
+                        if any(
+                            _pattern.search(c.get("command", ""))
+                            for c in s.get("commands", [])
+                        )
+                    ]
+
+                import concurrent.futures as _cf
+
+                with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
+                    _fut = _ex.submit(_match_sessions, pattern, filtered)
+                    try:
+                        filtered = _fut.result(timeout=2.0)
+                    except _cf.TimeoutError:
+                        _fut.cancel()
+                        st.warning(
+                            "Search timed out — pattern may be too complex. Try a simpler regex."
+                        )
+            except re.error:
+                st.warning("Invalid regex pattern")
+
+    # Tagging section
+    st.markdown("### Session Tags")
+
+    tags = load_session_tags()
+    available_tags = [
+        "Bot",
+        "Human",
+        "Recon",
+        "Payload Dropper",
+        "Brute Force",
+        "Interesting",
+        "False Positive",
+    ]
+
+    # Show tag filter
+    tag_filter = st.multiselect("Filter by Tags", options=available_tags, default=[])
+
+    if tag_filter:
+        filtered = [
+            s
+            for s in filtered
+            if any(t in tags.get(s.get("session_id", ""), []) for t in tag_filter)
+        ]
+
+    filters_applied = {
+        "ip_filter": ip_filter,
+        "risk_filter": risk_filter,
+        "min_threat": min_threat,
+        "has_downloads": has_downloads,
+        "has_injection": has_injection,
+        "min_duration": min_duration,
+        "min_commands": min_commands,
+        "command_search": command_search,
+        "tag_filter": tag_filter,
+    }
+
+    return filtered, filters_applied
+
+
+def render_ttp_timeline(session: Dict[str, Any]) -> None:
+    """Render TTP/Attack stage visualization for a session with timeline."""
+    st.markdown("### Attack Stage Analysis")
+
+    ttp_summary = session.get("ttp_summary", {})
+    stages_seen = set(ttp_summary.get("stages_seen", []))
+
+    # Stage progress bar
+    st.markdown("#### Attack Progression")
+
+    cols = st.columns(len(ATTACK_STAGES))
+    for i, (stage_id, stage_name, color) in enumerate(ATTACK_STAGES):
+        with cols[i]:
+            if stage_id in stages_seen:
+                st.markdown(
+                    f'<div style="text-align:center;padding:10px;background:{color};'
+                    f'border-radius:4px;color:white;font-size:11px;font-weight:bold;">'
+                    f"{stage_name}</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.markdown(
+                    f'<div style="text-align:center;padding:10px;background:rgba(127,127,127,0.22);'
+                    f'border-radius:4px;color:var(--text-color);opacity:0.7;font-size:11px;">'
+                    f"{stage_name}</div>",
+                    unsafe_allow_html=True,
+                )
+
+    # TTP Indicators Timeline with relative timestamps
+    indicators = ttp_summary.get("key_indicators", [])
+    commands = session.get("commands", [])
+
+    # Calculate session start time from first command
+    session_start = None
+    if commands and len(commands) > 0:
+        first_ts = commands[0].get("timestamp", "")
+        if first_ts:
+            try:
+                from datetime import datetime
+
+                session_start = datetime.fromisoformat(first_ts.replace("Z", "+00:00"))
+            except (ValueError, TypeError) as e:
+                LOGGER.warning(
+                    "Failed to parse session start timestamp %s: %s", first_ts, e
+                )
+
+    if indicators:
+        st.markdown("#### TTP Attack Timeline")
+        st.markdown("*Showing MITRE ATT&CK techniques detected during the session*")
+
+        for ind in indicators[:15]:  # Show top 15 indicators
+            technique_id = ind.get("technique_id", "")
+            technique_name = ind.get("technique_name", "")
+            stage = ind.get("stage", "unknown")
+            confidence = ind.get("confidence", "low")
+            command = ind.get("command", "")
+            description = ind.get("description", "")
+            timestamp = ind.get("timestamp", "")
+
+            # Calculate relative time (T+Xs format)
+            relative_time = "T+?s"
+            if session_start and timestamp:
+                try:
+                    from datetime import datetime
+
+                    ind_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+                    elapsed = (ind_time - session_start).total_seconds()
+                    relative_time = f"T+{int(elapsed)}s"
+                except (ValueError, TypeError) as e:
+                    LOGGER.warning(
+                        "Failed to calculate relative time for indicator: %s", e
+                    )
+                    pass
+
+            # Color by confidence
+            conf_colors = {"high": "#e74c3c", "medium": "#f39c12", "low": "#3498db"}
+            conf_color = conf_colors.get(confidence, "#95a5a6")
+
+            # P4-02: HTML-escape all attacker-influenced fields before embedding in raw HTML
+            def _h(s: str) -> str:
+                return (
+                    s.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace('"', "&quot;")
+                )
+
+            st.markdown(
+                f"""
+                <div style="background:var(--secondary-background-color);padding:10px;margin:5px 0;border-radius:4px;
+                border-left:4px solid {conf_color};">
+                    <span style="color:var(--text-color);opacity:0.75;font-size:11px;">{relative_time}</span>
+                    <strong style="color:var(--primary-color);"> [{_h(technique_id)}]</strong> {_h(stage)} — {_h(technique_name)}
+                    <br><span style="color:var(--text-color);opacity:0.75;font-size:12px;">Confidence: {_h(confidence)}</span>
+                    <br><code style="color:#00ff00;font-size:11px;">{_h(command[:100])}{"..." if len(command) > 100 else ""}</code>
+                    <br><span style="color:var(--text-color);opacity:0.82;font-size:11px;">{_h(description)}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+    else:
+        st.info("No TTP indicators detected for this session.")
+
+    # Summary stats
+    if ttp_summary:
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("Techniques Detected", ttp_summary.get("technique_count", 0))
+        with col2:
+            st.metric("Total Indicators", ttp_summary.get("total_indicators", 0))
+        with col3:
+            st.metric("Recon Commands", ttp_summary.get("recon_commands", 0))
+        with col4:
+            st.metric("Credential Commands", ttp_summary.get("credential_commands", 0))
+
+
+def render_session_risk_summary(session: Dict[str, Any]) -> None:
+    """Render session risk summary card."""
+    st.markdown("### Session Risk Summary")
+
+    risk_level = get_session_risk_level(session)
+    commands = session.get("commands", [])
+    download_attempts = session.get("download_attempts", [])
+
+    # Calculate metrics
+    total_commands = len(commands)
+    high_risk_cmds = sum(1 for c in commands if c.get("threat_score", 0) >= 80)
+    payload_urls = len(download_attempts)
+    injection_attempts = count_injection_attempts(session)
+    most_suspicious = get_most_suspicious_command(session)
+
+    # Main risk badge
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        st.markdown(f"**Risk Level:**")
+        st.markdown(risk_badge(risk_level), unsafe_allow_html=True)
+
+    with col2:
+        metrics_cols = st.columns(4)
+        with metrics_cols[0]:
+            st.metric("Total Commands", total_commands)
+        with metrics_cols[1]:
+            st.metric("High Risk Cmds", high_risk_cmds)
+        with metrics_cols[2]:
+            st.metric("Payload URLs", payload_urls)
+        with metrics_cols[3]:
+            st.metric("Injection Attempts", injection_attempts)
+
+    if most_suspicious:
+        st.markdown("**Most Suspicious Command:**")
+        st.code(most_suspicious[:200], language="bash")
+
+    # Honeytokens summary if available
+    honeytokens = session.get("honeytokens_summary", {})
+    if honeytokens and honeytokens.get("unique_tokens_accessed", 0) > 0:
+        st.markdown("#### Honeytoken Activity")
+        ht_cols = st.columns(3)
+        with ht_cols[0]:
+            st.metric("Tokens Accessed", honeytokens.get("unique_tokens_accessed", 0))
+        with ht_cols[1]:
+            st.metric("Total Accesses", honeytokens.get("total_accesses", 0))
+        with ht_cols[2]:
+            st.metric("Exfil Attempts", honeytokens.get("exfiltration_attempts", 0))
+
+
+def render_downloads_tab(session: Dict[str, Any]) -> None:
+    """Render payload/download capture section."""
+    st.markdown("### Download Capture")
+
+    downloads = session.get("download_attempts", [])
+
+    if not downloads:
+        st.info("No download attempts captured in this session.")
+        return
+
+    # Build download table
+    rows = []
+    for dl in downloads:
+        # Calculate hash of URL for tracking
+        url_hash = hashlib.sha256(dl.get("source", "").encode()).hexdigest()[:16]
+
+        rows.append(
+            {
+                "Timestamp": dl.get("timestamp", "")[:19],
+                "Tool": dl.get("tool", "unknown"),
+                "Method": dl.get("method", "GET"),
+                "URL/Source": dl.get("source", "")[:60] + "..."
+                if len(dl.get("source", "")) > 60
+                else dl.get("source", ""),
+                "Destination": dl.get("destination", "N/A") or "N/A",
+                "URL Hash": url_hash,
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    st.dataframe(df, use_container_width=True)
+
+    # Detailed view
+    st.markdown("#### Download Details")
+    for i, dl in enumerate(downloads):
+        with st.expander(
+            f"Download #{i + 1}: {dl.get('tool', 'unknown')} - {dl.get('source', '')[:40]}..."
+        ):
+            st.json(dl)
+
+
+def render_credentials_analytics(sessions: List[Dict[str, Any]]) -> None:
+    """Render credentials analytics page."""
+    st.markdown("### Credentials Analytics")
+
+    # Collect all auth data
+    usernames = Counter()
+    passwords = Counter()
+    combos = Counter()
+    ip_attempts = Counter()
+
+    for sess in sessions:
+        auth = sess.get("auth", {})
+        ip = sess.get("attacker_ip", "unknown")
+
+        if auth:
+            for attempt in auth.get("attempts", []):
+                if attempt.get("method") == "password":
+                    username = attempt.get("username", "")
+                    password = attempt.get("credential", "")
+
+                    if username:
+                        usernames[username] += 1
+                    if password:
+                        # Truncate for display
+                        passwords[password[:20]] += 1
+                    if username and password:
+                        combos[f"{username}:{password[:15]}"] += 1
+
+                    ip_attempts[ip] += 1
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("#### Top Usernames")
+        if usernames:
+            df_users = pd.DataFrame(
+                usernames.most_common(15), columns=["Username", "Count"]
+            )
+            st.dataframe(df_users, use_container_width=True)
+
+            if PLOTLY_AVAILABLE and len(usernames) > 0:
+                fig = px.bar(
+                    df_users.head(10), x="Username", y="Count", title="Top 10 Usernames"
+                )
+                st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No username data available")
+
+    with col2:
+        st.markdown("#### Top Passwords")
+        if passwords:
+            df_pass = pd.DataFrame(
+                passwords.most_common(15), columns=["Password", "Count"]
+            )
+            st.dataframe(df_pass, use_container_width=True)
+
+            if PLOTLY_AVAILABLE and len(passwords) > 0:
+                fig = px.bar(
+                    df_pass.head(10), x="Password", y="Count", title="Top 10 Passwords"
+                )
+                st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No password data available")
+
+    st.markdown("#### Top Username:Password Combinations")
+    if combos:
+        df_combos = pd.DataFrame(
+            combos.most_common(20), columns=["Combination", "Count"]
+        )
+        st.dataframe(df_combos, use_container_width=True)
+    else:
+        st.info("No credential combinations available")
+
+    st.markdown("#### Attempts per IP")
+    if ip_attempts:
+        df_ips = pd.DataFrame(
+            ip_attempts.most_common(15), columns=["IP Address", "Attempts"]
+        )
+        st.dataframe(df_ips, use_container_width=True)
+
+
+def render_ssh_fingerprints(sessions: List[Dict[str, Any]]) -> None:
+    """Render SSH fingerprint insights page."""
+    st.markdown("### SSH Fingerprint Insights")
+
+    # Collect fingerprint data
+    client_versions = Counter()
+    client_types = Counter()
+    kex_algorithms = Counter()
+    ciphers = Counter()
+
+    for sess in sessions:
+        fp = sess.get("ssh_fingerprint", {})
+        if fp:
+            version = fp.get("client_version", "")
+            if version:
+                client_versions[version] += 1
+                client_types[extract_ssh_client_type(version)] += 1
+
+            for kex in fp.get("kex_algorithms", []):
+                kex_algorithms[kex] += 1
+
+            for cipher in fp.get("ciphers", []):
+                ciphers[cipher] += 1
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("#### Client Types")
+        if client_types:
+            if PLOTLY_AVAILABLE:
+                fig = px.pie(
+                    values=list(client_types.values()),
+                    names=list(client_types.keys()),
+                    title="SSH Client Distribution",
+                )
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                df = pd.DataFrame(
+                    client_types.most_common(), columns=["Client Type", "Count"]
+                )
+                st.dataframe(df, use_container_width=True)
+        else:
+            st.info("No client type data available")
+
+    with col2:
+        st.markdown("#### Client Versions")
+        if client_versions:
+            df_versions = pd.DataFrame(
+                client_versions.most_common(10), columns=["Client Version", "Count"]
+            )
+            st.dataframe(df_versions, use_container_width=True)
+        else:
+            st.info("No client version data available")
+
+    st.markdown("#### Key Exchange Algorithms")
+    if kex_algorithms:
+        df_kex = pd.DataFrame(
+            kex_algorithms.most_common(10), columns=["Algorithm", "Count"]
+        )
+        st.dataframe(df_kex, use_container_width=True)
+
+    st.markdown("#### Ciphers Used")
+    if ciphers:
+        df_ciphers = pd.DataFrame(ciphers.most_common(10), columns=["Cipher", "Count"])
+        st.dataframe(df_ciphers, use_container_width=True)
+
+
+def render_geoip_analytics(sessions: List[Dict[str, Any]]) -> None:
+    """Render GeoIP mapping and analytics using free IP-API service."""
+    st.markdown("### Geographic Analysis")
+
+    if not sessions:
+        st.info("No sessions available for geographic analysis.")
+        return
+
+    # Collect unique IPs
+    unique_ips = list(
+        set(
+            sess.get("attacker_ip", "")
+            for sess in sessions
+            if sess.get("attacker_ip")
+            and sess.get("attacker_ip") not in ("127.0.0.1", "::1", "localhost")
+        )
+    )
+
+    if not unique_ips:
+        st.info("No external IP addresses to analyze (only local connections).")
+        return
+
+    # Show loading status for API calls
+    with st.spinner(f"Looking up {len(unique_ips)} IP addresses..."):
+        # Use batch API for efficiency (cached for 1 hour)
+        geo_data = batch_geolocate_ips(tuple(unique_ips))
+
+    # Collect geo statistics
+    countries: Counter = Counter()
+    cities: Counter = Counter()
+    locations = []
+
+    for sess in sessions:
+        ip = sess.get("attacker_ip", "")
+        if ip and ip in geo_data:
+            geo = geo_data[ip]
+            if geo.get("country") and geo.get("country") not in ("Unknown", "Local"):
+                countries[geo["country"]] += 1
+                city_name = geo.get("city", "Unknown")
+                if city_name and city_name != "Unknown":
+                    cities[f"{city_name}, {geo['country']}"] += 1
+
+                lat = geo.get("latitude", 0)
+                lon = geo.get("longitude", 0)
+                if lat and lon:
+                    locations.append(
+                        {
+                            "lat": lat,
+                            "lon": lon,
+                            "ip": ip,
+                            "country": geo["country"],
+                            "city": geo.get("city", "Unknown"),
+                        }
+                    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("#### Top Countries")
+        if countries:
+            df_countries = pd.DataFrame(
+                countries.most_common(15), columns=["Country", "Sessions"]
+            )
+            st.dataframe(df_countries, use_container_width=True)
+
+            if PLOTLY_AVAILABLE:
+                fig = px.bar(
+                    df_countries.head(10),
+                    x="Country",
+                    y="Sessions",
+                    title="Top 10 Attacker Countries",
+                )
+                st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No geographic data available")
+
+    with col2:
+        st.markdown("#### Top Cities")
+        if cities:
+            df_cities = pd.DataFrame(
+                cities.most_common(15), columns=["City", "Sessions"]
+            )
+            st.dataframe(df_cities, use_container_width=True)
+
+    # Map visualization using Streamlit's native st.map (lightweight, no extra deps)
+    if locations:
+        st.markdown("#### Attacker Map")
+
+        # Use Plotly scatter_geo if available (prettier), else fall back to st.map
+        if PLOTLY_AVAILABLE:
+            df_loc = pd.DataFrame(locations)
+            fig = px.scatter_geo(
+                df_loc,
+                lat="lat",
+                lon="lon",
+                hover_name="ip",
+                hover_data=["country", "city"],
+                title="Attacker Locations",
+                projection="natural earth",
+            )
+            fig.update_layout(geo=dict(showland=True, showocean=True))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            # Fallback to Streamlit's built-in map
+            df_loc = pd.DataFrame(locations)
+            df_loc = df_loc.rename(columns={"lat": "latitude", "lon": "longitude"})
+            st.map(df_loc)
+            st.caption(
+                "Install plotly for a better map visualization: `pip install plotly`"
+            )
+
+    # Show API usage info
+    st.caption(
+        f"Geographic data from ip-api.com (free tier, {len(unique_ips)} IPs looked up)"
+    )
+
+
+def render_analytics_charts(sessions: List[Dict[str, Any]]) -> None:
+    """Render analytics charts page."""
+    st.markdown("### Analytics & Charts")
+
+    if not PLOTLY_AVAILABLE:
+        st.warning("Plotly not installed. Run: `pip install plotly`")
+        st.info("Charts require plotly for visualization.")
+        return
+
+    if not sessions:
+        st.info("No session data available for charts.")
+        return
+
+    # Prepare data
+    commands_per_session = []
+    threat_scores = []
+    all_commands = Counter()
+    sessions_per_ip = Counter()
+    sessions_by_date = defaultdict(int)
+    high_risk_by_date = defaultdict(int)
+
+    for sess in sessions:
+        commands = sess.get("commands", [])
+        commands_per_session.append(len(commands))
+        sessions_per_ip[sess.get("attacker_ip", "unknown")] += 1
+
+        login_time = parse_timestamp(sess.get("login_time", ""))
+        if login_time:
+            date_key = login_time.strftime("%Y-%m-%d")
+            sessions_by_date[date_key] += 1
+
+        for cmd in commands:
+            score = cmd.get("threat_score", 0)
+            threat_scores.append(score)
+
+            command_text = (
+                cmd.get("command", "").split()[0] if cmd.get("command") else ""
+            )
+            if command_text:
+                all_commands[command_text] += 1
+
+            if score >= 80 and login_time:
+                high_risk_by_date[date_key] += 1
+
+    # Charts layout
+    col1, col2 = st.columns(2)
+
+    with col1:
+        # Commands over time
+        st.markdown("#### Sessions Over Time")
+        if sessions_by_date:
+            df_time = pd.DataFrame(
+                [
+                    {"Date": k, "Sessions": v}
+                    for k, v in sorted(sessions_by_date.items())
+                ]
+            )
+            fig = px.line(df_time, x="Date", y="Sessions", title="Sessions per Day")
+            st.plotly_chart(fig, use_container_width=True)
+
+        # Top commands
+        st.markdown("#### Top Commands")
+        if all_commands:
+            df_cmds = pd.DataFrame(
+                all_commands.most_common(10), columns=["Command", "Count"]
+            )
+            fig = px.bar(
+                df_cmds, x="Command", y="Count", title="Most Frequent Commands"
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+    with col2:
+        # Threat score distribution
+        st.markdown("#### Threat Score Distribution")
+        if threat_scores:
+            fig = px.histogram(
+                threat_scores,
+                nbins=20,
+                title="Threat Score Histogram",
+                labels={"value": "Threat Score", "count": "Frequency"},
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+        # Sessions per IP
+        st.markdown("#### Top Attacker IPs")
+        if sessions_per_ip:
+            df_ips = pd.DataFrame(
+                sessions_per_ip.most_common(10), columns=["IP", "Sessions"]
+            )
+            fig = px.bar(df_ips, x="IP", y="Sessions", title="Sessions per IP (Top 10)")
+            st.plotly_chart(fig, use_container_width=True)
+
+    # High risk trend
+    st.markdown("#### High Risk Commands Trend")
+    if high_risk_by_date:
+        df_risk = pd.DataFrame(
+            [
+                {"Date": k, "High Risk Commands": v}
+                for k, v in sorted(high_risk_by_date.items())
+            ]
+        )
+        fig = px.line(
+            df_risk,
+            x="Date",
+            y="High Risk Commands",
+            title="High Risk Commands per Day",
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+
+def render_session_inspector(session: Dict[str, Any], all_sessions: List[Dict]) -> None:
+    """Render detailed session inspection view."""
+    session_id = session.get("session_id", "unknown")
+
+    st.markdown(f"## Session: `{session_id}`")
+
+    # Session metadata
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Attacker IP", session.get("attacker_ip", "unknown"))
+    with col2:
+        st.metric("Duration", format_duration(session.get("duration_seconds")))
+    with col3:
+        st.metric("Commands", len(session.get("commands", [])))
+    with col4:
+        risk = get_session_risk_level(session)
+        st.markdown(f"**Risk:** {risk_badge(risk)}", unsafe_allow_html=True)
+
+    # Tabs for different views
+    tabs = st.tabs(
+        [
+            "Risk Summary",
+            "TTP Analysis",
+            "Command Timeline",
+            "Downloads",
+            "SSH Info",
+            "Raw JSON",
+        ]
+    )
+
+    with tabs[0]:
+        render_session_risk_summary(session)
+
+    with tabs[1]:
+        render_ttp_timeline(session)
+
+    with tabs[2]:
+        st.markdown("### Command Timeline")
+        commands = session.get("commands", [])
+
+        if not commands:
+            st.info("No commands recorded.")
+        else:
+            for entry in commands:
+                ts = entry.get("timestamp", "")[:19]
+                cmd = entry.get("command", "")
+                resp = entry.get("response", "")
+                score = int(entry.get("threat_score", 0))
+                delay = float(entry.get("delay_applied", 0.0))
+
+                col1, col2, col3 = st.columns([2, 6, 2])
+                with col1:
+                    st.caption(ts)
+                    st.code(cmd, language="bash")
+                with col2:
+                    if resp:
+                        st.text_area(
+                            "Response",
+                            resp[:500],
+                            height=100,
+                            key=f"resp_{ts}_{hash(cmd)}",
+                        )
+                with col3:
+                    color = threat_color(score)
+                    st.markdown(
+                        f"<div style='background-color:{color};padding:8px;border-radius:4px;'>"
+                        f"Score: <b>{score}</b><br/>Delay: {delay:.2f}s"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+
+    with tabs[3]:
+        render_downloads_tab(session)
+
+    with tabs[4]:
+        st.markdown("### SSH Fingerprint")
+        fp = session.get("ssh_fingerprint", {})
+        if fp:
+            st.json(fp)
+        else:
+            st.info("No SSH fingerprint data available.")
+
+        st.markdown("### Authentication Info")
+        auth = session.get("auth", {})
+        if auth:
+            st.json(auth)
+        else:
+            st.info("No authentication data available.")
+
+        st.markdown("### PTY Info")
+        pty = session.get("pty_info", {})
+        if pty:
+            st.json(pty)
+
+    with tabs[5]:
+        st.json(session)
+
+    # Tagging
+    st.markdown("### Session Tags")
+    tags = load_session_tags()
+    current_tags = tags.get(session_id, [])
+    available_tags = [
+        "Bot",
+        "Human",
+        "Recon",
+        "Payload Dropper",
+        "Brute Force",
+        "Interesting",
+        "False Positive",
+    ]
+
+    new_tags = st.multiselect(
+        "Assign Tags",
+        options=available_tags,
+        default=current_tags,
+        key=f"tags_{session_id}",
+    )
+
+    if new_tags != current_tags:
+        tags[session_id] = new_tags
+        save_session_tags(tags)
+        st.success("Tags saved!")
+
+
+def render_session_profiles() -> None:
+    """Render the Session Profiles page showing attacker skill level analysis.
+
+    Displays profile cards for each session with:
+    - Skill level estimation (Script Kiddie, Intermediate, Advanced)
+    - Command tier usage breakdown (filesystem, cache, LLM)
+    - TTP summary and risk level
+    - Honeytoken interaction
+    """
+    st.markdown("## Session Profiles")
+    st.markdown("""
+    Attacker profiles are automatically generated based on session behavior analysis.
+    Each profile includes skill level estimation and command tier usage statistics.
+    """)
+
+    # Load profiles from data/profiles directory
+    profiles_dir = Path("../data/profiles")
+
+    # Handle both dashboard running from dashboard/ and root directory
+    if not profiles_dir.exists():
+        profiles_dir = Path("data/profiles")
+
+    if not profiles_dir.exists():
+        st.error("Profiles directory not found. Expected at data/profiles/")
+        return
+
+    profile_files = sorted(
+        profiles_dir.glob("*.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,  # Most recent first
+    )
+
+    if not profile_files:
+        st.info(
+            "No attacker profiles generated yet. Profiles are created after sessions complete."
+        )
+        st.markdown("""
+        ### How Profiles Work
+        - **Filesystem Tier**: Commands handled by built-in filesystem (cd, ls, cat, etc.)
+        - **Cache Tier**: Commands with pre-cached responses (common utilities)
+        - **LLM Tier**: Novel commands requiring AI generation
+        
+        **Skill Levels:**
+        - **Script Kiddie**: Random commands, high LLM usage, low sophistication
+        - **Intermediate**: Mixed tactics, some reconnaissance, knows where to look
+        - **Advanced**: Targeted actions, multi-stage attacks, credential exfiltration
+        """)
+        return
+
+    st.markdown(f"### {len(profile_files)} Attacker Profiles")
+
+    # Filter options
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        skill_filter = st.selectbox(
+            "Filter by Skill Level",
+            ["All", "Script Kiddie", "Intermediate", "Advanced"],
+        )
+    with col2:
+        sort_by = st.selectbox(
+            "Sort by", ["Most Recent", "Skill Level", "Commands", "Duration"]
+        )
+    with col3:
+        show_count = st.number_input(
+            "Show profiles", min_value=10, max_value=100, value=20, step=10
+        )
+
+    # Load and filter profiles
+    profiles = []
+    for profile_file in profile_files[:show_count]:  # Limit to avoid loading too many
+        try:
+            profile_data = json.loads(profile_file.read_text(encoding="utf-8"))
+            profiles.append(profile_data)
+        except Exception as exc:
+            st.error(f"Error loading profile {profile_file.name}: {exc}")
+            continue
+
+    # Apply filters
+    if skill_filter != "All":
+        profiles = [p for p in profiles if p.get("skill_level") == skill_filter]
+
+    # Sort profiles
+    if sort_by == "Skill Level":
+        skill_order = {"Advanced": 0, "Intermediate": 1, "Script Kiddie": 2}
+        profiles = sorted(
+            profiles,
+            key=lambda p: skill_order.get(p.get("skill_level", "Script Kiddie"), 3),
+        )
+    elif sort_by == "Commands":
+        profiles = sorted(
+            profiles, key=lambda p: p.get("total_commands", 0), reverse=True
+        )
+    elif sort_by == "Duration":
+        profiles = sorted(
+            profiles, key=lambda p: p.get("duration_seconds", 0), reverse=True
+        )
+    # "Most Recent" is already sorted by file modification time
+
+    if not profiles:
+        st.warning(f"No profiles found matching filter: {skill_filter}")
+        return
+
+    st.markdown("---")
+
+    # Display profile cards
+    for profile in profiles:
+        skill_level = profile.get("skill_level", "Unknown")
+        session_id = profile.get("session_id", "unknown")
+        attacker_ip = profile.get("attacker_ip", "unknown")
+        total_commands = profile.get("total_commands", 0)
+        duration = profile.get("duration_seconds", 0)
+
+        # Color-code by skill level
+        if skill_level == "Advanced":
+            skill_color = "🔴"
+            card_color = "#ff4444"
+        elif skill_level == "Intermediate":
+            skill_color = "🟡"
+            card_color = "#ffaa00"
+        else:  # Script Kiddie
+            skill_color = "🟢"
+            card_color = "#44ff44"
+
+        # Create expandable card
+        with st.expander(
+            f"{skill_color} **{skill_level}** | IP: {attacker_ip} | Commands: {total_commands} | "
+            f"Duration: {format_duration(duration)}"
+        ):
+            # Profile details
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.markdown("**Session Info**")
+                st.text(f"Session ID: {session_id[:30]}...")
+                st.text(f"Login Time: {profile.get('login_time', '')[:19]}")
+                st.text(f"Duration: {format_duration(duration)}")
+                st.text(f"Total Commands: {total_commands}")
+
+            with col2:
+                st.markdown("**Command Tier Usage**")
+                tier_usage = profile.get("tier_usage", {})
+                tier_percentages = profile.get("tier_percentages", {})
+
+                st.text(
+                    f"Filesystem: {tier_usage.get('filesystem', 0)} ({tier_percentages.get('filesystem', 0)}%)"
+                )
+                st.text(
+                    f"Cache: {tier_usage.get('cache', 0)} ({tier_percentages.get('cache', 0)}%)"
+                )
+                st.text(
+                    f"LLM: {tier_usage.get('llm', 0)} ({tier_percentages.get('llm', 0)}%)"
+                )
+
+                # Visual tier breakdown
+                st.progress(
+                    tier_percentages.get("filesystem", 0) / 100, text="Filesystem"
+                )
+                st.progress(tier_percentages.get("cache", 0) / 100, text="Cache")
+                st.progress(tier_percentages.get("llm", 0) / 100, text="LLM")
+
+            with col3:
+                st.markdown("**Threat Summary**")
+                ttp_summary = profile.get("ttp_summary", {})
+                honeytoken_summary = profile.get("honeytokens_summary", {})
+
+                risk_level = ttp_summary.get("risk_level", "low").upper()
+                st.text(f"Risk Level: {risk_level}")
+                st.text(f"Attack Stage: {ttp_summary.get('current_stage', 'unknown')}")
+                st.text(f"Stages Seen: {len(ttp_summary.get('stages_seen', []))}")
+                st.text(f"Downloads: {profile.get('download_attempts_count', 0)}")
+
+                tokens_accessed = honeytoken_summary.get("unique_tokens_accessed", 0)
+                if tokens_accessed > 0:
+                    st.warning(f"⚠️ Honeytokens Accessed: {tokens_accessed}")
+                    st.text(
+                        f"Exfil Attempts: {honeytoken_summary.get('exfiltration_attempts', 0)}"
+                    )
+
+            # Show tier usage chart
+            st.markdown("**Tier Distribution**")
+            tier_data = {
+                "Tier": ["Filesystem", "Cache", "LLM"],
+                "Commands": [
+                    tier_usage.get("filesystem", 0),
+                    tier_usage.get("cache", 0),
+                    tier_usage.get("llm", 0),
+                ],
+                "Percentage": [
+                    tier_percentages.get("filesystem", 0),
+                    tier_percentages.get("cache", 0),
+                    tier_percentages.get("llm", 0),
+                ],
+            }
+            st.bar_chart(
+                data=tier_data, x="Tier", y="Commands", use_container_width=True
+            )
+
+
+# ============================================================================

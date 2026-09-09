@@ -15,11 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python dependencies in a virtual environment
 WORKDIR /build
-COPY requirements.txt pyproject.toml ./
+COPY pyproject.toml ./
+COPY miragepot/__init__.py ./miragepot/__init__.py
 RUN python -m venv /opt/venv && \
     /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
-    /opt/venv/bin/pip install --no-cache-dir -r requirements.txt && \
-    /opt/venv/bin/pip install --no-cache-dir prometheus-client requests
+    /opt/venv/bin/pip install --no-cache-dir .
 
 # ═══════════════════════════════════════════════════════════
 # Stage 2: Runtime image (minimal, fast startup)
