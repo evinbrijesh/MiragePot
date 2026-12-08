@@ -12,9 +12,9 @@ This document defines a paper-ready methodology for evaluating MiragePot.
 ## 2) System Under Study
 
 - Honeypot: MiragePot SSH service (`miragepot/server.py`)
-- Response engine: Filesystem + cache + LLM fallback (`miragepot/command_handler.py`, `miragepot/ai_interface.py`)
-- Detection: TTP detector + threat scoring (`miragepot/ttp_detector.py`)
-- Observability: Prometheus/Grafana + Streamlit dashboard (`miragepot/metrics.py`, `dashboard/app.py`)
+- Response engine: Filesystem + cache + LLM fallback (`miragepot/commands/` package, `miragepot/ai_interface.py`)
+- Detection: TTP detector + threat scoring (`miragepot/ttp_detector.py`, `miragepot/ttp_techniques.py`)
+- Observability: Prometheus/Grafana + Streamlit dashboard (`miragepot/metrics.py`, `dashboard/`)
 
 ## 3) Experimental Environment
 

@@ -23,11 +23,18 @@ This document is a developer-facing index of MiragePot’s main modules and thei
   - Host key creation/loading
 
 - `miragepot/command_handler.py`
+  - Compatibility shim re-exporting the `miragepot/commands/` package
   - Hybrid engine entry point (`handle_command`)
-  - `init_session_state` + virtual filesystem seeding
-  - Prompt injection screening
-  - Cache tier (`miragepot/cache.json`)
-  - LLM fallback integration (`ai_interface.query_llm`)
+
+- `miragepot/commands/` package
+  - `engine.py`: `handle_command` entry point (3-tier routing)
+  - `session_state.py`: `init_session_state` + 154-entry fake filesystem seeding
+  - `handlers.py` / `dispatch.py`: built-in command handlers
+  - `validation.py`: prompt-injection screening (88 patterns)
+  - `cache.py`: static cache tier (`miragepot/cache.json`)
+  - `downloads.py`: wget/curl/scp response generation
+  - `constants.py`: `KNOWN_COMMANDS`, `CACHE_PATH`, limits
+  - `interactive.py`, `paths.py`, `fake_content.py`: helpers
 
 - `miragepot/ai_interface.py`
   - Ollama connectivity checks + model verification
@@ -41,7 +48,10 @@ This document is a developer-facing index of MiragePot’s main modules and thei
   - Threat scoring + tarpit delay
 
 - `miragepot/ttp_detector.py`
-  - MITRE ATT&CK mapping and session-level summaries
+  - MITRE ATT&CK detection engine + session-level summaries
+
+- `miragepot/ttp_techniques.py`
+  - Pattern data: 231 single-command + 12 chain patterns (53 technique IDs)
 
 - `miragepot/honeytokens.py`
   - Honeytoken generation
@@ -64,7 +74,7 @@ This document is a developer-facing index of MiragePot’s main modules and thei
 
 ## Dashboard
 
-- `dashboard/app.py`
-  - Streamlit dashboard
+- `dashboard/app.py` (+ `utils.py`, `views.py`)
+  - Streamlit dashboard (app = entry/routing, utils = data loading, views = render functions)
   - Auth gate via `MIRAGEPOT_DASHBOARD_PASSWORD`
   - Reads session logs from `data/logs/` and profiles from `data/profiles/`

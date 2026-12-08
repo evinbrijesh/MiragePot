@@ -320,6 +320,7 @@ Export dashboard JSON:
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
 | `miragepot_unique_attacker_ips` | Gauge | - | Unique IPs (24h) |
+| `miragepot_attacker_countries` | Gauge | country_code | Unique countries attackers originate from |
 | `miragepot_auth_attempts_total` | Counter | username | Auth attempts by username |
 | `miragepot_unique_credentials_tried` | Gauge | - | Unique credential combinations |
 
@@ -340,6 +341,15 @@ Export dashboard JSON:
 |--------|------|--------|-------------|
 | `miragepot_ttp_detections_total` | Counter | attack_stage, technique | TTP detections |
 | `miragepot_honeytokens_triggered_total` | Counter | token_type | Honeytoken access |
+
+### Notification Metrics
+
+| Metric | Type | Labels | Description |
+|--------|------|--------|-------------|
+| `miragepot_notifications_sent_total` | Counter | platform, notification_type | Notifications delivered successfully |
+| `miragepot_notifications_failed_total` | Counter | platform, notification_type, reason | Notifications that failed to send |
+| `miragepot_notification_delivery_duration_seconds` | Histogram | platform, notification_type | Notification delivery latency |
+| `miragepot_notification_queue_size` | Gauge | - | Notifications waiting in rate limiter queue |
 
 ### System Metrics
 

@@ -162,7 +162,7 @@ After adding the panels:
 
 1. Run the notification test script:
    ```bash
-   python test_notifications.py
+   python -m pytest tests/test_notifications.py -v -m integration
    ```
 
 2. Check the metrics endpoint:

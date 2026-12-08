@@ -21,7 +21,7 @@ During preparation for a comprehensive project report, a thorough audit revealed
 | MITRE ATT&CK Techniques | 163-191 | 38 |
 | Honeytoken Types | 7-17 | 10 |
 | Prompt Injection Patterns | 104 | 88 |
-| Filesystem Entries | 300+ | 154 (94 dirs + 60 files) |
+| Filesystem Entries | 300+ | 154 (94 dirs + 78 files) |
 | Telegram Notifications | "Fully implemented" | Config-only (planned) |
 
 ### Files Corrected
@@ -56,7 +56,7 @@ During preparation for a comprehensive project report, a thorough audit revealed
 
 ### Implementation Details
 
-- **~60 new detection patterns** added to `ttp_detector.py`
+- **~60 new detection patterns** added to `ttp_techniques.py` (pattern data; engine in `ttp_detector.py`)
 - **44 unit tests** written covering all new techniques
 - All tests pass successfully
 
@@ -87,14 +87,14 @@ The following techniques could be added in future iterations:
 ### Infrastructure Improvements
 
 1. **Telegram Integration** - Complete implementation of notification system
-2. **SIEM Integration** - Add support for Splunk, ELK, QRadar
+2. ~~**SIEM Integration**~~ **Done (2026-09)** — CEF/syslog/JSON-events export via `miragepot/siem_export.py`; see `docs/info/SIEM_INTEGRATION.md`
 3. **Real-time Dashboard** - Web UI for monitoring honeypot activity
 
 ## Verification Commands
 
 ```bash
 # Count unique MITRE ATT&CK technique IDs
-grep -oE "T[0-9]{4}(\.[0-9]+)?" miragepot/ttp_detector.py | sort -u | wc -l
+grep -ohE "T[0-9]{4}(\.[0-9]+)?" miragepot/ttp_*.py | sort -u | wc -l
 
 # Run TTP detector tests
 python -m pytest tests/test_ttp_detector.py -v
@@ -123,5 +123,5 @@ Before any report or documentation update:
 
 ---
 
-*Last Updated: April 2025*
+*Last Updated: December 2026*
 *Status: Phase 1 & 2 Complete*

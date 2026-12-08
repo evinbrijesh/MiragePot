@@ -20,7 +20,7 @@ Runtime data (generated while running; persisted under `data/` by default):
 Key constants:
 
 - `miragepot/config.py`: `MIRAGEPOT_DIR` (package dir), `DATA_DIR` (runtime dir)
-- `miragepot/command_handler.py`: `CACHE_PATH = MIRAGEPOT_DIR / "cache.json"`
+- `miragepot/commands/constants.py`: `CACHE_PATH = MIRAGEPOT_DIR / "cache.json"`
 - `miragepot/ai_interface.py`: `SYSTEM_PROMPT_PATH = MIRAGEPOT_DIR / "system_prompt.txt"`
 
 ## Ports
@@ -60,7 +60,7 @@ Notifications:
 
 ## End-to-End Command Processing Pipeline
 
-At a high level (see `miragepot/server.py` + `miragepot/command_handler.py`):
+At a high level (see `miragepot/server.py` + `miragepot/commands/` package, re-exported via `miragepot/command_handler.py`):
 
 1. SSH connection accepted (Paramiko server interface).
 2. Session state initialized (`init_session_state()`), including:

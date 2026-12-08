@@ -203,11 +203,15 @@ Use simple stack only for:
 MiragePot/
 ├── miragepot/              # Core honeypot package
 │   ├── server.py           # SSH server implementation
-│   ├── command_handler.py  # Command processing engine
+│   ├── commands/           # Hybrid command engine (3-tier routing,
+│   │                       #   fake filesystem, injection guard)
+│   ├── command_handler.py  # Compatibility shim for commands/
+│   ├── ttp_detector.py     # MITRE ATT&CK detection engine
+│   ├── ttp_techniques.py   # TTP pattern data (53 techniques)
 │   ├── ai_interface.py     # Ollama/LLM integration
 │   ├── defense_module.py   # Threat scoring & tarpit
 │   └── config.py           # Configuration management
-├── dashboard/              # Streamlit web dashboard
+├── dashboard/              # Streamlit web dashboard (app/utils/views)
 ├── data/
 │   ├── cache.json          # Cached command responses
 │   ├── system_prompt.txt   # LLM system prompt
@@ -263,6 +267,10 @@ miragepot --help
 ### Operations
 - [Usage Guide](docs/USAGE.md) - Running and testing MiragePot
 - [Monitoring Guide](docs/info/MONITORING.md) - Grafana dashboards and metrics
+- [SIEM Integration](docs/info/SIEM_INTEGRATION.md) - CEF/syslog/JSON export to Splunk, Elastic, QRadar
+- [IOC Export](docs/info/IOC_EXPORT.md) - MISP/CSV indicators of compromise
+- [Hardened VPS Deployment](docs/info/DEPLOYMENT_VPS.md) - Runbook for production-like deployments
+- [Evasion Testing](docs/info/EVASION_TESTING.md) - Honeypot-detection test suite and honest results
 - [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and solutions
 
 ### Specialized Deployments

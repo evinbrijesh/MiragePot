@@ -13,13 +13,13 @@ This document tracks planned features, enhancements, and architectural improveme
 - AI response generation with Ollama (Phi-3 model)
 - Three-tier hybrid command engine:
   - Tier 1: Virtual filesystem with 50+ built-in handlers
-  - Tier 2: Static response cache (`miragepot/cache.json`, 60+ entries)
+  - Tier 2: Static response cache (`miragepot/cache.json`, 59 entries)
   - Tier 3: LLM fallback for novel commands (10s timeout)
 - Streamlit dashboard with authentication gate
 - Session logging to JSON (`data/logs/session_*.json`)
 
 ### ✅ Threat Detection & Intelligence
-- MITRE ATT&CK TTP detection (~120 single patterns + 6 chain patterns across 12 tactics, 50 technique IDs)
+- MITRE ATT&CK TTP detection (231 single-command patterns + 12 chain patterns across 10 attack stages, 53 technique IDs)
 - Honeytoken system (10 credential types: AWS keys, SSH keys, API tokens, database passwords, etc.)
 - Threat scoring with configurable tarpit delays
 - Download/exfiltration attempt capture (wget, curl, scp patterns)
@@ -31,7 +31,7 @@ This document tracks planned features, enhancements, and architectural improveme
 Full notification system for security team alerting:
 
 - **Discord webhooks**: Rich embeds with color-coded risk levels, JSON session attachments
-- **Telegram Bot API**: Markdown formatting, document uploads
+- **Telegram Bot API**: Configuration supported; send function planned (see `docs/info/NOTIFICATIONS.md`)
 - **Rate limiting**: Token bucket algorithm (default 10/minute) prevents spam
 - **Risk-based filtering**: Only notify on configured minimum risk level
 - **Event types supported**:
@@ -120,7 +120,7 @@ Generate structured ATT&CK Navigator layer files:
 - Per-session `.json` layer files for ATT&CK Navigator
 - Aggregated layers across multiple sessions
 - Export to STIX 2.1 format for threat intel platforms
-- Integration with SIEM/SOAR tools
+- ~~Integration with SIEM/SOAR tools~~ **Done (2026-09)** — CEF/syslog/JSON-events shipping (`miragepot/siem_export.py`); SOAR playbooks still open
 
 **Value**: Seamless integration with enterprise SOC workflows.
 
@@ -274,6 +274,6 @@ What else needs to be done first?
 
 ---
 
-**Last Updated**: 2026-04-05  
+**Last Updated**: 2026-12-07  
 **Version**: 0.2.0  
 **Maintainer**: Evin Brijesh

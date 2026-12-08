@@ -107,7 +107,7 @@ MIRAGEPOT_NOTIFY_RATE_LIMIT=10
 Run the test script to verify notifications work:
 
 ```bash
-python test_notifications.py
+python -m pytest tests/test_notifications.py -v -m integration
 ```
 
 You should see 4 test messages in your Discord `#live-attacks` channel within seconds.
@@ -502,7 +502,7 @@ grep MIRAGEPOT_DISCORD_WEBHOOK_URL .env
 
 **3. Test the webhook directly**:
 ```bash
-python test_notifications.py
+python -m pytest tests/test_notifications.py -v -m integration
 ```
 
 If this fails, check:
@@ -656,7 +656,7 @@ A: Notification will fail gracefully. Error is logged to MiragePot logs, but the
 A: Yes! Edit `miragepot/notifications.py` to customize embed colors, fields, and formatting. Restart MiragePot after changes.
 
 **Q: How do I test notifications without running an attack?**  
-A: Run `python test_notifications.py` to send test messages to your Discord channel.
+A: Run `python -m pytest tests/test_notifications.py -v -m integration` to send test messages to your Discord channel.
 
 **Q: Can I integrate with Slack/Teams/PagerDuty?**  
 A: Not currently built-in, but you can:
@@ -717,7 +717,7 @@ Alert if notification failures increase:
 **Issues with notifications?**
 
 1. Check this documentation first
-2. Run `python test_notifications.py` to isolate the issue
+2. Run `python -m pytest tests/test_notifications.py -v -m integration` to isolate the issue
 3. Check logs: `tail -f data/logs/miragepot.log | grep -i notification`
 4. Open an issue on GitHub with:
    - MiragePot version
@@ -727,6 +727,6 @@ Alert if notification failures increase:
 
 ---
 
-**Last Updated**: 2026-03-30  
+**Last Updated**: 2026-12-07  
 **MiragePot Version**: 0.2.0  
 **Maintained by**: MiragePot Team

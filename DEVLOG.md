@@ -1,5 +1,18 @@
 # MiragePot Development Log
 
+## 2026-09-09
+
+### God-Module Split & Packaging Cleanup
+- Split `command_handler.py` (2,932 lines) into `miragepot/commands/` package with 11 focused submodules (`engine`, `dispatch`, `handlers`, `session_state`, `validation`, `cache`, `downloads`, `interactive`, `paths`, `constants`, `fake_content`); original module is now a 69-line re-export shim
+- Split `ttp_detector.py` (2,197 lines) into `ttp_techniques.py` (1,882 lines of pattern data) + `ttp_detector.py` (340 lines of engine logic)
+- Split `dashboard/app.py` (2,057 lines) into `app.py` (entry/routing), `utils.py` (data loading), `views.py` (render functions)
+- Collapsed `requirements.txt` into `pyproject.toml` as single source of truth; Dockerfile updated accordingly
+- Moved root-level notification tests into `tests/` so pytest collects them
+- Made `run.py` a thin wrapper around `miragepot --dashboard`; added `make check` target
+- All imports remain backward-compatible via re-export shims; 652 tests pass, 4 skipped
+
+---
+
 ## 2026-03-30
 
 ### Session Summary

@@ -25,7 +25,7 @@ Session spawned in new thread (server.py)
         ↓
 Attacker types commands in the fake shell
         ↓
-Command Handler processes each command (command_handler.py)
+Command Handler processes each command (miragepot/commands/ package)
   1. Prompt injection detection (safety guard)
   2. Check JSON cache (miragepot/cache.json) → fast pre-baked response
   3. If cache miss → send to Ollama LLM (ai_interface.py) → LLM generates response
@@ -54,8 +54,9 @@ Runs the SSH server, listens on port 2222, spawns a new thread per connection. M
 ### `ssh_interface.py` — The Doorman
 A Paramiko `ServerInterface` subclass. Overrides `check_auth_password` to **always return `AUTH_SUCCESSFUL`** — meaning any attacker can get in. This is intentional: you want them inside so you can observe their behavior.
 
-### `command_handler.py` — The Brain
-The hybrid command engine. Has 154 fake filesystem files embedded directly (realistic `/etc/passwd`, nginx configs, AWS credential files, `.env` files, fake bash history, logs, etc.). For each command:
+### `miragepot/commands/` — The Brain
+(`command_handler.py` re-exports this package for backward compatibility)
+The hybrid command engine. Has 154 fake filesystem files seeded per session (realistic `/etc/passwd`, nginx configs, AWS credential files, `.env` files, fake bash history, logs, etc.). For each command:
 1. Checks a JSON cache first (instant, no LLM cost)
 2. Falls back to the LLM for novel commands
 3. Falls back to static strings if LLM is down
@@ -63,7 +64,8 @@ The hybrid command engine. Has 154 fake filesystem files embedded directly (real
 ### `ai_interface.py` — The Actor
 Wraps Ollama (Phi-3 model). Sends a system prompt telling the LLM to act as a real Ubuntu server, then feeds it the attacker's command. Cleans/validates the response so it doesn't look fake.
 
-### `ttp_detector.py` — The Analyst
+### `ttp_detector.py` + `ttp_techniques.py` — The Analyst
+(`ttp_techniques.py` holds the pattern data; `ttp_detector.py` is the engine)
 Maps every command to a **MITRE ATT&CK tactic** (Reconnaissance, Credential Access, Persistence, Privilege Escalation, Defense Evasion, Lateral Movement, Exfiltration, Impact). Tracks which stages the attacker has hit and calculates an overall risk level.
 
 ### `honeytokens.py` — The Trap
@@ -78,7 +80,8 @@ Limits connections per IP and total concurrent connections. Temporarily blocks I
 ### `metrics.py` — The Reporter
 Exposes Prometheus metrics (connection count, commands processed, threat scores, etc.) on port 9090. Used by Grafana for real-time dashboards.
 
-### `dashboard/app.py` — The Window
+### `dashboard/` — The Window
+(`app.py` entry point, `utils.py` data loading, `views.py` render functions)
 A Streamlit web UI on port 8501 showing live session data, attacker IPs, commands run, TTP stages hit, and honeytoken accesses.
 
 ---

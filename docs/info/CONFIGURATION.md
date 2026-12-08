@@ -197,6 +197,34 @@ MIRAGEPOT_MAX_SESSION_DURATION=7200
 MIRAGEPOT_LOG_PASSWORDS=true
 ```
 
+### Notifications
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MIRAGEPOT_NOTIFICATIONS_ENABLED` | `false` | Master switch for notifications |
+| `MIRAGEPOT_DISCORD_WEBHOOK_URL` | (empty) | Discord webhook URL for alerts |
+| `MIRAGEPOT_TELEGRAM_BOT_TOKEN` | (empty) | Telegram bot token (config only; sender not yet implemented) |
+| `MIRAGEPOT_TELEGRAM_CHAT_ID` | (empty) | Telegram chat/channel ID |
+| `MIRAGEPOT_NOTIFY_MIN_RISK` | `high` | Minimum risk level to notify (`low`, `medium`, `high`, `critical`) |
+| `MIRAGEPOT_NOTIFY_SESSION_END` | `true` | Send session-end summary notifications |
+| `MIRAGEPOT_NOTIFY_REALTIME` | `true` | Send real-time high-risk event alerts |
+| `MIRAGEPOT_NOTIFY_HONEYTOKENS_ACCESS` | `true` | Alert on honeytoken file access |
+| `MIRAGEPOT_NOTIFY_HONEYTOKENS_EXFIL` | `true` | Alert on honeytoken exfiltration attempts |
+| `MIRAGEPOT_NOTIFY_INCLUDE_JSON` | `true` | Attach session JSON to notifications |
+| `MIRAGEPOT_NOTIFY_INCLUDE_SUMMARY` | `true` | Include text summary in notifications |
+| `MIRAGEPOT_NOTIFY_RATE_LIMIT` | `10` | Max notifications per minute |
+
+**Examples:**
+
+```bash
+# Enable Discord notifications for high-risk events only
+MIRAGEPOT_NOTIFICATIONS_ENABLED=true
+MIRAGEPOT_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/YOUR/WEBHOOK/HERE
+MIRAGEPOT_NOTIFY_MIN_RISK=high
+```
+
+See `docs/info/NOTIFICATIONS.md` for the full setup guide.
+
 ## Sample Configurations
 
 ### Development Setup
@@ -257,3 +285,21 @@ config = reload_config()
 - [INSTALL.md](../INSTALL.md) - Installation guide
 - [USAGE.md](../USAGE.md) - Usage guide
 - `.env.example` (project root) - Example configuration file
+
+## Enrichment & SIEM (added 2026-09)
+
+| Variable | Default | Description |
+|---|---|---|
+| `MIRAGEPOT_ENRICHMENT_ENABLED` | `false` | Enable GeoIP/reputation enrichment at session end |
+| `MIRAGEPOT_ENRICHMENT_GEOIP` | `true` | Use ip-api.com (or `MIRAGEPOT_GEOIP_DB` MaxMind) |
+| `MIRAGEPOT_GEOIP_DB` | — | Path to GeoLite2-City.mmdb (optional, offline) |
+| `MIRAGEPOT_REPUTATION_FEEDS` | — | Comma-separated feed URLs (JSON IP lists) |
+| `MIRAGEPOT_ENRICHMENT_CACHE_TTL` | `3600` | Enrichment cache TTL in seconds |
+| `MIRAGEPOT_SIEM_ENABLED` | `false` | Ship session events to a syslog receiver |
+| `MIRAGEPOT_SIEM_SYSLOG_HOST` | — | SIEM/syslog collector host |
+| `MIRAGEPOT_SIEM_SYSLOG_PORT` | `514` | Collector port (UDP default) |
+| `MIRAGEPOT_SIEM_FORMAT` | `cef` | `cef`, `syslog`, or `json-events` |
+
+CLI additions: `miragepot sessions export <id> -f cef|syslog|json-events`,
+`miragepot actors list|export`, `miragepot ioc export [-f misp|csv]`.
+Dashboard gains an "Actor Correlation" page.

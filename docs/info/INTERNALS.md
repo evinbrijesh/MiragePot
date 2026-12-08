@@ -4,7 +4,7 @@ This document focuses on implementation internals: how MiragePot represents sess
 
 ## Session State (In-Memory)
 
-MiragePot maintains a per-connection `session_state` dict created by `miragepot/command_handler.py:init_session_state()`.
+MiragePot maintains a per-connection `session_state` dict created by `miragepot/commands/session_state.py:init_session_state()` (re-exported via `miragepot/command_handler.py`).
 
 Core state elements (high-level):
 
@@ -22,7 +22,7 @@ Nothing here touches the real host filesystem, except for writing session logs/p
 
 ## Hybrid Command Engine
 
-Entry point: `miragepot/command_handler.py:handle_command(command, session_state) -> str`.
+Entry point: `miragepot/commands/engine.py:handle_command(command, session_state) -> str` (re-exported via `miragepot/command_handler.py`).
 
 Routing behavior:
 
@@ -38,7 +38,7 @@ Tier usage is incremented in session state and later included in attacker profil
 
 ## Prompt Injection Guard
 
-`miragepot/command_handler.py` contains two pattern sets:
+`miragepot/commands/validation.py` contains two pattern sets (re-exported via `command_handler.py`):
 
 - `INJECTION_PATTERNS`: direct prompt-injection phrases and control attempts.
 - `ENCODED_INJECTION_PATTERNS`: base64/hex/url-encoded indicators and common obfuscations.
@@ -72,6 +72,6 @@ The dashboard reads these profile JSON files directly to render the “Session P
 
 ## Dashboard Authentication Gate
 
-`dashboard/app.py` requires `MIRAGEPOT_DASHBOARD_PASSWORD` to be set and uses constant-time comparison for password checks.
+`dashboard/app.py` (with helpers in `dashboard/utils.py` and `dashboard/views.py`) requires `MIRAGEPOT_DASHBOARD_PASSWORD` to be set and uses constant-time comparison for password checks.
 
 Operational implication: any docs or deployment examples that omit `MIRAGEPOT_DASHBOARD_PASSWORD` will result in the dashboard refusing to start.

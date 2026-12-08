@@ -36,7 +36,7 @@ The current MVP baseline (v0.2.0) delivers a fully functional, deployable honeyp
 
 - A working SSH server on port 2222 that accepts any credentials and simulates an interactive shell
 - A three-tier hybrid command engine (virtual filesystem → static cache → LLM fallback)
-- Real-time MITRE ATT&CK TTP detection across 50 technique IDs
+- Real-time MITRE ATT&CK TTP detection across 53 technique IDs
 - Honeytoken generation and access detection for 10 fake credential types
 - An active defense system with threat scoring and tarpit delays
 - A Streamlit-based live monitoring dashboard
@@ -103,7 +103,7 @@ In the context of a cybersecurity research tool and academic project, the MVP is
 | Commands produce believable responses | 3-tier engine operational | Done |
 | LLM generates context-aware replies | Phi-3 via Ollama, <30s timeout | Done |
 | All sessions logged to structured JSON | Per-session files in `data/logs/` | Done |
-| MITRE ATT&CK mapping works | 50 technique IDs, 10 stages | Done |
+| MITRE ATT&CK mapping works | 53 technique IDs, 10 stages | Done |
 | Honeytoken access detected | 10 credential types, per-session | Done |
 | Dashboard displays live data | Streamlit, port 8501 | Done |
 | One-command Docker deployment | `docker compose up -d` | Done |
@@ -133,14 +133,14 @@ The following principles guided all MVP decisions:
 | LLM integration | Microsoft Phi-3 via Ollama; system prompt with session state injection; 88-pattern prompt injection protection |
 | Response validation | Post-LLM sanitisation; strips AI self-revelations, markdown, invalid dates |
 | Honeytoken system | 10 fake credential types; per-session unique values; access detection and alerting |
-| TTP detection | 50 MITRE ATT&CK technique IDs (~120 single-command + 6 chain patterns); 10 attack stages |
+| TTP detection | 48 MITRE ATT&CK technique IDs (231 single-command + 12 chain patterns); 10 attack stages |
 | Active defence | Keyword-based threat scoring; tarpit delays of 1–5 seconds for threat score ≥ 40 |
 | Rate limiting | 3 concurrent connections per IP; 50 global maximum; 300-second block duration |
 | Download capture | Detects and logs wget, curl, scp, rsync, ftp commands without executing them |
 | System state simulation | Realistic output for ps, top, netstat, ss, free, uptime, w, who, last, systemctl |
 | TTY handling | Raw byte-by-byte input; command history (arrow keys); tab completion |
 | Session export | Export to text, JSON, or HTML; configurable replay speed |
-| Prometheus metrics | ~20 metric types: connections, sessions, commands, LLM latency, TTP detections, honeytoken triggers |
+| Prometheus metrics | ~24 metric types: connections, sessions, commands, LLM latency, TTP detections, honeytoken triggers, notifications |
 | Streamlit dashboard | Live sessions view, threat heatmap, TTP breakdown, honeytoken alerts, session replay |
 | Grafana stack | 3 pre-built dashboards: Overview, TTP Analysis, Performance |
 | Docker deployment | 5-container stack; auto-downloads Phi-3 model on first run |
@@ -224,10 +224,10 @@ Attacker
 |---|---|---|---|
 | SSH Interface | `ssh_interface.py` | 532 | Paramiko ServerInterface, authentication, PTY negotiation |
 | Server | `server.py` | 1,263 | Session lifecycle, main connection loop, thread management, attacker profiling |
-| Command Handler | `command_handler.py` | 2,932 | 3-tier hybrid engine, 154 pre-seeded file contents |
+| Command Handler | `command_handler.py` + `commands/` package | ~3,200 | 3-tier hybrid engine (11 submodules), 154 pre-seeded file contents |
 | AI Interface | `ai_interface.py` | 936 | Ollama/Phi-3 bridge, system prompt injection, prompt injection protection |
 | Defense Module | `defense_module.py` | 103 | Keyword threat scoring, tarpit delay calculation |
-| TTP Detector | `ttp_detector.py` | 2,197 | MITRE ATT&CK pattern matching, 50 technique IDs, chain detection |
+| TTP Detector | `ttp_detector.py` + `ttp_techniques.py` | ~2,220 | MITRE ATT&CK pattern matching (engine + pattern data), 53 technique IDs, chain detection |
 | Honeytokens | `honeytokens.py` | 649 | 10 fake credential types, per-session generation, access detection |
 | Filesystem | `filesystem.py` | 646 | Virtual filesystem operations (stat, chmod, chown, find, path normalisation) |
 | System State | `system_state.py` | 800 | Realistic ps, top, netstat, ss, free, uptime, w, last, systemctl output |
@@ -239,10 +239,10 @@ Attacker
 | Session Export | `session_export.py` | 609 | Export sessions as text, JSON, or HTML |
 | Config | `config.py` | 312 | Typed configuration dataclasses, environment variable loading |
 | Notifications | `notifications.py` | 572 | Real-time alerts via Discord and Telegram webhooks |
-| Dashboard | `dashboard/app.py` | 1,995 | Streamlit real-time monitoring dashboard |
-| Runner | `run.py` | — | Unified launcher for honeypot + dashboard subprocess |
+| Dashboard | `dashboard/app.py` + `utils.py` + `views.py` | ~2,140 | Streamlit real-time monitoring dashboard |
+| Runner | `run.py` | — | Thin wrapper around `miragepot --dashboard` |
 
-**Total core package:** ~14,654 lines of Python
+**Total core package:** ~15,460 lines of Python
 
 ### 5.3 Data Flow — Command Processing
 
@@ -298,13 +298,13 @@ The SSH server is built on Paramiko, Python's SSH-2 protocol library. Key implem
 
 ### 6.2 Three-Tier Hybrid Command Engine
 
-**Module:** `command_handler.py` (2,932 lines)
+**Module:** `miragepot/commands/` package (~3,150 lines; `command_handler.py` is a compatibility shim)
 
 The command engine is the core of MiragePot. It processes every command through three tiers in order:
 
 **Tier 1 — Virtual Filesystem**
 
-Handles all commands that interact with the filesystem: `ls`, `cd`, `cat`, `cp`, `mv`, `mkdir`, `rm`, `touch`, `chmod`, `chown`, `find`, `stat`, `pwd`, `ln`, `echo` (redirected), and more. The filesystem is seeded at session start with 154 total entries (94 directories + 60 files) including realistic files such as:
+Handles all commands that interact with the filesystem: `ls`, `cd`, `cat`, `cp`, `mv`, `mkdir`, `rm`, `touch`, `chmod`, `chown`, `find`, `stat`, `pwd`, `ln`, `echo` (redirected), and more. The filesystem is seeded at session start with 154 total entries (94 directories + 78 files) including realistic files such as:
 
 - `/etc/passwd`, `/etc/shadow`, `/etc/hosts`, `/etc/crontab`
 - `/etc/nginx/nginx.conf`, `/etc/mysql/my.cnf`
@@ -370,9 +370,9 @@ Honeytokens are fake credentials and secrets embedded in the virtual filesystem.
 
 ### 6.6 MITRE ATT&CK TTP Detection
 
-**Module:** `ttp_detector.py` (2,197 lines)
+**Module:** `ttp_detector.py` + `ttp_techniques.py` (~2,220 lines combined)
 
-Every command is analysed against a database of 50 MITRE ATT&CK technique IDs:
+Every command is analysed against a database of 48 MITRE ATT&CK technique IDs:
 
 - **Single-command patterns**: regex-based, each mapped to a specific ATT&CK Technique ID, tactic, and description
 - **Multi-command chain patterns**: detect sequences of commands that together constitute a known attack pattern (e.g. discovery followed by lateral movement)
@@ -421,7 +421,7 @@ Approximately 25 metric types exported, including:
 - Rate limiter block counts
 - Prompt injection block counts
 
-**Streamlit dashboard (`dashboard/app.py`, port 8501):**
+**Streamlit dashboard (`dashboard/` package, port 8501):**
 
 - **Sessions overview**: all active and recent sessions with connection time, command count, threat score, and detected TTPs
 - **Session detail**: full command history with threat-level highlighting and TTP annotations
@@ -466,7 +466,8 @@ Approximately 25 metric types exported, including:
 
 | Test File | Module Tested | Tests |
 |---|---|---|
-| `test_command_handler.py` | `command_handler.py` | Command routing, tier selection, edge cases |
+| `test_ai_interface.py` | `ai_interface.py` | LLM bridge, prompt building, caching |
+| `test_command_handler.py` | `command_handler.py` / `commands/` | Command routing, tier selection, edge cases |
 | `test_defense_module.py` | `defense_module.py` | Keyword scoring, tarpit thresholds |
 | `test_download_capture.py` | `download_capture.py` | wget, curl, scp, rsync, ftp detection |
 | `test_filesystem.py` | `filesystem.py` | Virtual filesystem operations, path normalisation |
@@ -474,6 +475,9 @@ Approximately 25 metric types exported, including:
 | `test_rate_limiter.py` | `rate_limiter.py` | Per-IP limits, global limits, IP blocking |
 | `test_response_validator.py` | `response_validator.py` | AI self-revelation stripping, markdown removal |
 | `test_session_export.py` | `session_export.py` | Text, JSON, HTML export formats |
+| `test_session_isolation.py` | session handling | Per-session state isolation |
+| `test_notifications.py` | `notifications.py` | Discord webhook delivery, rate limiting |
+| `test_notification_metrics.py` | `notifications.py` + `metrics.py` | Notification metrics instrumentation |
 | `test_ssh_interface.py` | `ssh_interface.py` | Authentication, PTY negotiation |
 | `test_system_state.py` | `system_state.py` | ps, top, netstat, systemctl output correctness |
 | `test_ttp_detector.py` | `ttp_detector.py` | Pattern matching, chain detection, stage mapping |
@@ -623,7 +627,7 @@ The project demonstrates practical expertise across three domains:
 - **Network programming**: SSH-2 protocol (Paramiko), PTY emulation, raw TTY handling, rate limiting
 - **Applied AI**: local LLM inference (Ollama/Phi-3), system prompt engineering, response validation, prompt injection defence
 
-The codebase is well-structured (18 modules, ~14,654 lines), includes a substantial unit test suite, and is fully documented. v0.2.0 is the foundation for subsequent production-readiness phases that will add CI/CD, security hardening, and formal versioning.
+The codebase is well-structured (~31 modules across `miragepot/` and `miragepot/commands/`, ~15,460 lines), includes a substantial unit test suite (657 test functions), and is fully documented. v0.2.0 is the foundation for subsequent production-readiness phases that will add CI/CD, security hardening, and formal versioning.
 
 ---
 

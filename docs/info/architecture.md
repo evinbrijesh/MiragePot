@@ -126,12 +126,20 @@ on higher-level honeypot logic.
 
 ---
 
-### 2.3 `miragepot/command_handler.py` – Hybrid Command Engine & Fake Filesystem
+### 2.3 `miragepot/commands/` package – Hybrid Command Engine & Fake Filesystem
+
+> Implementation lives in the `miragepot/commands/` package (11 focused
+> submodules: `engine`, `dispatch`, `handlers`, `session_state`,
+> `validation`, `cache`, `downloads`, `interactive`, `paths`,
+> `constants`, `fake_content`). `miragepot/command_handler.py` remains as
+> a thin compatibility shim that re-exports the public API, so existing
+> imports like `from miragepot.command_handler import handle_command`
+> keep working.
 
 **Responsibilities:**
 
 - Provide a single entry point: `handle_command(command, session_state)
-  -> str`.
+  -> str` (implemented in `commands/engine.py`).
 - Implement a hybrid processing strategy with three tiers:
   1. Built-in fake filesystem commands.
   2. Static cache responses (fast path).
@@ -139,7 +147,9 @@ on higher-level honeypot logic.
 
 **Session State Design:**
 
-For each SSH connection, `session_state` is a dictionary:
+For each SSH connection, `session_state` is a dictionary created by
+`commands/session_state.py:init_session_state()` (re-exported via
+`command_handler.py`):
 
 ```python
 {
@@ -311,7 +321,12 @@ defenders more time to observe and potentially react.
 
 ---
 
-### 2.6 `miragepot/ttp_detector.py` – MITRE ATT&CK TTP Detection
+### 2.6 `miragepot/ttp_detector.py` + `miragepot/ttp_techniques.py` – MITRE ATT&CK TTP Detection
+
+> Pattern data (211 single-command regexes and 12 multi-command chain
+> patterns across 53 technique IDs) lives in `ttp_techniques.py`;
+> `ttp_detector.py` contains the detection engine that compiles and
+> matches against them.
 
 **Responsibilities:**
 
@@ -393,8 +408,8 @@ defenders more time to observe and potentially react.
 - Handle raw TTY input from the SSH channel (byte-by-byte), providing
   line editing, command history (up/down arrows), and tab completion.
 - Derive tab-completion candidates from the `KNOWN_COMMANDS` set in
-  `command_handler.py` plus files/directories in the current session
-  state.
+  `commands/constants.py` (re-exported via `command_handler.py`) plus
+  files/directories in the current session state.
 
 ---
 
@@ -484,7 +499,12 @@ defenders more time to observe and potentially react.
 
 ---
 
-### 2.18 `dashboard/app.py` – Forensic Dashboard (Streamlit)
+### 2.18 `dashboard/` package – Forensic Dashboard (Streamlit)
+
+> The dashboard is split into three modules: `app.py` (entry point,
+> routing, auth gate), `utils.py` (data loading), and `views.py`
+> (render functions). `dashboard/app.py` remains the Streamlit entry
+> point (`streamlit run dashboard/app.py`).
 
 **Responsibilities:**
 
@@ -534,7 +554,7 @@ environment variable.
 
 ---
 
-### 2.19 `run.py` – Unified Runner
+### 2.19 `run.py` + `miragepot/__main__.py` – Unified Runner
 
 **Responsibilities:**
 
@@ -543,9 +563,11 @@ environment variable.
 
 **Behavior:**
 
-- Uses Python's `subprocess.Popen` to start:
-  - `python -m miragepot`
-  - `streamlit run dashboard/app.py`
+- `run.py` is a thin wrapper that kills any stale backend on port 2222,
+  then invokes `python -m miragepot --dashboard` (equivalent to the
+  `miragepot --dashboard` console script).
+- `miragepot/__main__.py` starts the SSH server and, when `--dashboard`
+  is passed, spawns `streamlit run dashboard/app.py` as a subprocess.
 - Prints helpful messages indicating:
   - How to connect to the SSH honeypot
   - Where to access the dashboard in the browser

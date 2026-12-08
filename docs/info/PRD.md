@@ -186,7 +186,7 @@ MiragePot replaces static response lookup with dynamic LLM inference, backed by 
 
 ### 5.2 Three-Tier Hybrid Command Engine
 
-**Module:** `command_handler.py`
+**Module:** `miragepot/commands/` package (exposed via `command_handler.py` shim)
 
 | ID | Requirement | Acceptance Criteria |
 |---|---|---|
@@ -198,7 +198,7 @@ MiragePot replaces static response lookup with dynamic LLM inference, backed by 
 
 ### 5.3 Virtual Filesystem
 
-**Module:** `filesystem.py`, `command_handler.py`
+**Module:** `filesystem.py`, `miragepot/commands/` package
 
 | ID | Requirement | Acceptance Criteria |
 |---|---|---|
@@ -220,12 +220,12 @@ MiragePot replaces static response lookup with dynamic LLM inference, backed by 
 
 ### 5.5 MITRE ATT&CK TTP Detection
 
-**Module:** `ttp_detector.py`
+**Module:** `ttp_detector.py` + `ttp_techniques.py`
 
 | ID | Requirement | Acceptance Criteria |
 |---|---|---|
 | F-5.1 | The system shall map attacker commands to MITRE ATT&CK techniques | Each detected command produces a log entry with ATT&CK Technique ID, tactic name, and description |
-| F-5.2 | The system shall support comprehensive TTP detection | 50 MITRE ATT&CK technique IDs are detected across 10 attack stages |
+| F-5.2 | The system shall support comprehensive TTP detection | 48 MITRE ATT&CK technique IDs are detected across 10 attack stages |
 | F-5.3 | The system shall detect multi-command attack chains | Chain patterns detect sequences of commands that together constitute a known TTP |
 | F-5.4 | Detection results shall be available in the dashboard and Prometheus metrics | TTP detection counts are broken down by stage in Grafana; detected TTPs are shown in session detail view |
 
@@ -396,10 +396,10 @@ Grafana (3000)
 |---|---|---|
 | SSH Interface | `ssh_interface.py` | Paramiko ServerInterface; authentication; PTY negotiation |
 | Server | `server.py` | Session lifecycle; main connection loop; thread management |
-| Command Handler | `command_handler.py` | 3-tier hybrid engine; 154 pre-seeded file contents |
+| Command Handler | `command_handler.py` + `commands/` package | 3-tier hybrid engine (11 submodules); 154 pre-seeded file contents |
 | AI Interface | `ai_interface.py` | Ollama/Phi-3 bridge; session state injection; prompt injection protection |
 | Defense Module | `defense_module.py` | Keyword threat scoring; tarpit delay calculation |
-| TTP Detector | `ttp_detector.py` | MITRE ATT&CK pattern matching; 50 technique IDs; chain detection |
+| TTP Detector | `ttp_detector.py` + `ttp_techniques.py` | MITRE ATT&CK pattern matching (engine + pattern data); 53 technique IDs; chain detection |
 | Honeytokens | `honeytokens.py` | 10 fake credential types; per-session generation; access detection |
 | Filesystem | `filesystem.py` | Virtual filesystem operations (stat, chmod, chown, find, path normalisation) |
 | System State | `system_state.py` | Realistic ps, top, netstat, ss, free, uptime, w, last, systemctl output |
@@ -411,8 +411,8 @@ Grafana (3000)
 | Session Export | `session_export.py` | Export sessions as text, JSON, or HTML |
 | Config | `config.py` | Typed configuration dataclasses; environment variable loading |
 | Notifications | `notifications.py` | Real-time alerts via Discord and Telegram webhooks |
-| Dashboard | `dashboard/app.py` | Streamlit real-time monitoring dashboard |
-| Runner | `run.py` | Unified launcher for honeypot and dashboard subprocess |
+| Dashboard | `dashboard/app.py` + `utils.py` + `views.py` | Streamlit real-time monitoring dashboard |
+| Runner | `run.py` | Thin wrapper around `miragepot --dashboard` |
 
 ---
 

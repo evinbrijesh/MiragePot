@@ -27,8 +27,7 @@ python run.py
 
 Output:
 ```
-[*] Starting MiragePot backend... (python -m miragepot.server)
-[*] Starting MiragePot dashboard... (streamlit run dashboard/app.py)
+[*] Starting MiragePot... (python -m miragepot --dashboard)
 
 MiragePot is running.
 - SSH honeypot: ssh root@127.0.0.1 -p 2222
@@ -285,3 +284,26 @@ Quick links:
 - [INSTALL.md](INSTALL.md) - Installation guide
 - `docs/info/CONFIGURATION.md` - Configuration options
 - `docs/info/architecture.md` - System architecture
+
+## Threat-Intel CLI (added 2026-09)
+
+```bash
+# Export a session in SIEM formats
+miragepot sessions export <session_id> -f cef        # ArcSight CEF
+miragepot sessions export <session_id> -f syslog     # syslog-wrapped
+miragepot sessions export <session_id> -f json-events # JSON lines
+
+# Cross-session attacker correlation
+miragepot actors list              # cluster sessions into actors
+miragepot actors list --save       # persist to data/actors.json
+miragepot actors export -o actors.json
+
+# IOC extraction for MISP / TIPs
+miragepot ioc export               # MISP event JSON (stdout)
+miragepot ioc export -f csv -o iocs.csv
+```
+
+Enable live SIEM shipping and IP enrichment via `MIRAGEPOT_SIEM_*` and
+`MIRAGEPOT_ENRICHMENT_*` env vars — see
+[docs/info/CONFIGURATION.md](docs/info/CONFIGURATION.md) and
+[docs/info/SIEM_INTEGRATION.md](docs/info/SIEM_INTEGRATION.md).

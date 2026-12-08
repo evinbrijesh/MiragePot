@@ -106,10 +106,12 @@ miragepot/
 ├── config.py            # Configuration management
 ├── server.py            # Main SSH server orchestrator
 ├── ssh_interface.py     # SSH protocol handling (Paramiko)
-├── command_handler.py   # Hybrid command processing engine
+├── command_handler.py   # Compatibility shim for commands/ package
+├── commands/            # Hybrid command engine (engine, handlers, session_state, validation, ...)
 ├── ai_interface.py      # LLM integration (Ollama)
 ├── defense_module.py    # Threat scoring and tarpit delays
-├── ttp_detector.py      # MITRE ATT&CK TTP detection
+├── ttp_detector.py      # MITRE ATT&CK TTP detection engine
+├── ttp_techniques.py    # TTP pattern data (231 single + 12 chain patterns)
 ├── honeytokens.py       # Honeytoken generation and detection
 ├── filesystem.py        # Virtual filesystem operations
 ├── system_state.py      # Simulated system state (users, services)
@@ -118,7 +120,13 @@ miragepot/
 ├── download_capture.py  # Download attempt parsing and logging
 ├── rate_limiter.py      # Connection rate limiting
 ├── metrics.py           # Prometheus metrics exporter
+├── notifications.py     # Discord/Telegram alert delivery
 └── session_export.py    # Session log export (text, JSON, HTML)
+
+dashboard/
+├── app.py               # Streamlit entry point + routing + auth gate
+├── utils.py             # Data loading helpers
+└── views.py             # Dashboard render functions
 ```
 
 #### Testing Guidelines
@@ -141,9 +149,9 @@ miragepot/
 
 We especially welcome contributions in these areas:
 
-- **Command responses**: Expand `data/cache.json` with more realistic outputs
+- **Command responses**: Expand `miragepot/cache.json` with more realistic outputs
 - **LLM prompts**: Improve prompt engineering for better responses
-- **Defense rules**: Add threat detection patterns in `defense_module.py` and `ttp_detector.py`
+- **Defense rules**: Add threat detection patterns in `defense_module.py` and `ttp_techniques.py`
 - **Documentation**: Improve docs, add examples, fix typos
 - **Tests**: Increase test coverage
 - **Dashboard**: Add visualizations and analytics features

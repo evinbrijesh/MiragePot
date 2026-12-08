@@ -92,7 +92,7 @@ MiragePot/
 ├── dashboard/           # Real-time Streamlit monitoring
 ├── docker/              # Full stack deployment
 ├── grafana/             # Pre-built dashboards
-├── tests/               # Unit tests (652 test functions)
+├── tests/               # Unit tests (657 test functions)
 └── docs/                # Comprehensive documentation
 ```
 
@@ -302,7 +302,7 @@ Example log structure:
 **1. Hybrid Response Engine**
 
 ```python
-# Show code: miragepot/command_handler.py
+# Show code: miragepot/commands/engine.py (re-exported via command_handler.py)
 
 # Fast path: Cached responses (0.001s)
 if command in self.cache:
@@ -346,7 +346,7 @@ ttps = self._detect_ttps(command)
 
 ```bash
 pytest tests/ -v --tb=short
-# 652 passing tests across all modules
+# 657 test functions across all modules
 ```
 
 ---
