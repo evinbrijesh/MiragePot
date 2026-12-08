@@ -26,8 +26,7 @@ import logging
 import threading
 import time
 import urllib.request
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, cast
 
 from .config import get_config
 
@@ -35,7 +34,7 @@ LOGGER = logging.getLogger("miragepot.enrichment")
 
 _CACHE_PATH = get_config().data_dir / "enrichment_cache.json"
 _CACHE_LOCK = threading.Lock()
-_FEED_CACHE: Dict[str, List[str]] = {}
+_FEED_CACHE: dict[str, list[str]] = {}
 _FEED_CACHE_TIME: float = 0.0
 _FEED_TTL_SECONDS = 24 * 3600
 
@@ -52,16 +51,18 @@ def _is_private_or_reserved(ip: str) -> bool:
         return True
 
 
-def _load_disk_cache() -> Dict[str, Any]:
+def _load_disk_cache() -> dict[str, Any]:
     try:
         if _CACHE_PATH.exists():
-            return json.loads(_CACHE_PATH.read_text(encoding="utf-8"))
+            return cast(
+                dict[str, Any], json.loads(_CACHE_PATH.read_text(encoding="utf-8"))
+            )
     except (json.JSONDecodeError, OSError) as exc:
         LOGGER.debug("enrichment cache unreadable: %s", exc)
     return {}
 
 
-def _save_disk_cache(cache: Dict[str, Any]) -> None:
+def _save_disk_cache(cache: dict[str, Any]) -> None:
     try:
         _CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         _CACHE_PATH.write_text(json.dumps(cache), encoding="utf-8")
@@ -69,7 +70,7 @@ def _save_disk_cache(cache: Dict[str, Any]) -> None:
         LOGGER.debug("enrichment cache write failed: %s", exc)
 
 
-def _cache_get(ip: str) -> Optional[Dict[str, Any]]:
+def _cache_get(ip: str) -> dict[str, Any] | None:
     cfg = get_config().enrichment
     ttl = cfg.cache_ttl_days * 86400
     with _CACHE_LOCK:
@@ -78,17 +79,18 @@ def _cache_get(ip: str) -> Optional[Dict[str, Any]]:
         return None
     if time.time() - entry.get("fetched_at", 0) > ttl:
         return None
-    return entry.get("data")
+    data = entry.get("data")
+    return data if isinstance(data, dict) else None
 
 
-def _cache_put(ip: str, data: Dict[str, Any]) -> None:
+def _cache_put(ip: str, data: dict[str, Any]) -> None:
     with _CACHE_LOCK:
         cache = _load_disk_cache()
         cache[ip] = {"fetched_at": time.time(), "data": data}
         _save_disk_cache(cache)
 
 
-def _lookup_mmdb(ip: str) -> Optional[Dict[str, Any]]:
+def _lookup_mmdb(ip: str) -> dict[str, Any] | None:
     """Look up IP in a local MaxMind GeoLite2 DB if configured."""
     cfg = get_config().enrichment
     if not cfg.geoip_db_path or not cfg.geoip_db_path.exists():
@@ -115,7 +117,7 @@ def _lookup_mmdb(ip: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _lookup_geoip_api(ip: str, timeout: float) -> Dict[str, Any]:
+def _lookup_geoip_api(ip: str, timeout: float) -> dict[str, Any]:
     url = _GEOIP_API.format(ip=ip)
     req = urllib.request.Request(url, headers={"User-Agent": "MiragePot/0.2"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -134,7 +136,7 @@ def _lookup_geoip_api(ip: str, timeout: float) -> Dict[str, Any]:
     }
 
 
-def _load_reputation_feeds() -> Set[str]:
+def _load_reputation_feeds() -> set[str]:
     """Fetch configured reputation feed URLs and return the union of IPs.
 
     Feeds are expected to be JSON lists of IP strings or objects with an
@@ -148,14 +150,14 @@ def _load_reputation_feeds() -> Set[str]:
     if time.time() - _FEED_CACHE_TIME < _FEED_TTL_SECONDS and _FEED_CACHE:
         return set().union(*_FEED_CACHE.values())
 
-    result: Dict[str, List[str]] = {}
+    result: dict[str, list[str]] = {}
     timeout = cfg.geoip_timeout
     for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "MiragePot/0.2"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
-            ips: List[str] = []
+            ips: list[str] = []
             items = payload if isinstance(payload, list) else payload.get("ips", [])
             for item in items:
                 if isinstance(item, str):
@@ -170,7 +172,7 @@ def _load_reputation_feeds() -> Set[str]:
     return set().union(*result.values()) if result else set()
 
 
-def enrich_ip(ip: str) -> Dict[str, Any]:
+def enrich_ip(ip: str) -> dict[str, Any]:
     """Return enrichment data for an attacker IP, or ``{}`` on any failure.
 
     Result shape::
@@ -195,7 +197,7 @@ def enrich_ip(ip: str) -> Dict[str, Any]:
     if cached is not None:
         return cached
 
-    data: Dict[str, Any] = {"ip": ip, "private": False, "fetched_at": time.time()}
+    data: dict[str, Any] = {"ip": ip, "private": False, "fetched_at": time.time()}
 
     if cfg.geoip_enabled:
         geo = _lookup_mmdb(ip)

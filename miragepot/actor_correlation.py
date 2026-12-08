@@ -24,7 +24,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, cast
 
 from .config import get_config
 
@@ -49,7 +49,7 @@ def _normalize_command(cmd: str) -> str:
     return cmd
 
 
-def _command_set(session: Dict[str, Any]) -> Set[str]:
+def _command_set(session: dict[str, Any]) -> set[str]:
     return {
         _normalize_command(c.get("command", ""))
         for c in session.get("commands", [])
@@ -57,15 +57,15 @@ def _command_set(session: Dict[str, Any]) -> Set[str]:
     }
 
 
-def _jaccard(a: Set[str], b: Set[str]) -> float:
+def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
 
 
-def _credentials(session: Dict[str, Any]) -> Set[Tuple[str, str]]:
+def _credentials(session: dict[str, Any]) -> set[tuple[str, str]]:
     """Extract (username, password) pairs tried in the session."""
-    creds: Set[Tuple[str, str]] = set()
+    creds: set[tuple[str, str]] = set()
     auth = session.get("auth") or {}
     # auth block may contain attempted credentials depending on version
     for key in ("credentials_tried", "auth_attempts_list"):
@@ -87,14 +87,14 @@ def _credentials(session: Dict[str, Any]) -> Set[Tuple[str, str]]:
     return creds
 
 
-def _client_version(session: Dict[str, Any]) -> str:
+def _client_version(session: dict[str, Any]) -> str:
     fp = session.get("ssh_fingerprint") or {}
     return str(fp.get("client_version", ""))
 
 
-def _ttp_techniques(session: Dict[str, Any]) -> Set[str]:
+def _ttp_techniques(session: dict[str, Any]) -> set[str]:
     ttp = session.get("ttp_summary") or {}
-    out: Set[str] = set()
+    out: set[str] = set()
     for t in ttp.get("techniques_used", []) or []:
         if isinstance(t, dict) and t.get("technique_id"):
             out.add(str(t["technique_id"]))
@@ -103,7 +103,7 @@ def _ttp_techniques(session: Dict[str, Any]) -> Set[str]:
     return out
 
 
-def _session_features(session: Dict[str, Any]) -> Dict[str, Any]:
+def _session_features(session: dict[str, Any]) -> dict[str, Any]:
     commands = session.get("commands", []) or []
     scores = [c.get("threat_score", 0) for c in commands]
     return {
@@ -122,7 +122,7 @@ def _session_features(session: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class _UnionFind:
-    def __init__(self, items: List[str]) -> None:
+    def __init__(self, items: list[str]) -> None:
         self.parent = {i: i for i in items}
 
     def find(self, x: str) -> str:
@@ -137,8 +137,8 @@ class _UnionFind:
             self.parent[rb] = ra
 
 
-def _load_sessions(logs_dir: Path) -> List[Dict[str, Any]]:
-    sessions: List[Dict[str, Any]] = []
+def _load_sessions(logs_dir: Path) -> list[dict[str, Any]]:
+    sessions: list[dict[str, Any]] = []
     for path in sorted(logs_dir.glob("session_*.json")):
         try:
             sessions.append(json.loads(path.read_text(encoding="utf-8")))
@@ -147,7 +147,7 @@ def _load_sessions(logs_dir: Path) -> List[Dict[str, Any]]:
     return sessions
 
 
-def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
+def correlate_sessions(logs_dir: Path | None = None) -> dict[str, Any]:
     """Cluster all session logs into actors. Returns the actors document."""
     cfg = get_config()
     logs_dir = logs_dir or cfg.logs_dir
@@ -159,9 +159,9 @@ def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
     by_id = dict(feats)
 
     # Index for efficient candidate lookup
-    by_ip: Dict[str, List[str]] = {}
-    by_cred: Dict[Tuple[str, str], List[str]] = {}
-    by_client: Dict[str, List[str]] = {}
+    by_ip: dict[str, list[str]] = {}
+    by_cred: dict[tuple[str, str], list[str]] = {}
+    by_client: dict[str, list[str]] = {}
     for sid, f in feats:
         if f["ip"]:
             by_ip.setdefault(f["ip"], []).append(sid)
@@ -170,7 +170,7 @@ def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
         if f["client_version"]:
             by_client.setdefault(f["client_version"], []).append(sid)
 
-    def _merge_group(sids: List[str]) -> None:
+    def _merge_group(sids: list[str]) -> None:
         for other in sids[1:]:
             uf.union(sids[0], other)
 
@@ -190,17 +190,15 @@ def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
                     uf.union(group[i], group[j])
 
     # Build actor records
-    clusters: Dict[str, List[str]] = {}
+    clusters: dict[str, list[str]] = {}
     for sid in ids:
         clusters.setdefault(uf.find(sid), []).append(sid)
 
-    actors: List[Dict[str, Any]] = []
+    actors: list[dict[str, Any]] = []
     for root, member_ids in clusters.items():
         members = [by_id[m] for m in member_ids]
         ips = sorted({m["ip"] for m in members if m["ip"]})
-        creds = sorted(
-            {f"{u}:{p}" for m in members for u, p in m["credentials"]}
-        )
+        creds = sorted({f"{u}:{p}" for m in members for u, p in m["credentials"]})
         techniques = sorted({t for m in members for t in m["techniques"]})
         times = sorted(m["login_time"] for m in members if m["login_time"])
         actors.append(
@@ -218,7 +216,9 @@ def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
                 "max_threat_score": max(m["max_threat"] for m in members),
                 "first_seen": times[0] if times else "",
                 "last_seen": times[-1] if times else "",
-                "risk_levels": sorted({m["risk_level"] for m in members if m["risk_level"]}),
+                "risk_levels": sorted(
+                    {m["risk_level"] for m in members if m["risk_level"]}
+                ),
             }
         )
 
@@ -232,18 +232,18 @@ def correlate_sessions(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
     return doc
 
 
-def save_actors(doc: Dict[str, Any], path: Optional[Path] = None) -> Path:
+def save_actors(doc: dict[str, Any], path: Path | None = None) -> Path:
     path = path or _ACTORS_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
     return path
 
 
-def load_actors(path: Optional[Path] = None) -> Dict[str, Any]:
+def load_actors(path: Path | None = None) -> dict[str, Any]:
     path = path or _ACTORS_PATH
     if not path.exists():
         return {"actors": [], "actor_count": 0, "session_count": 0}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
     except (json.JSONDecodeError, OSError):
         return {"actors": [], "actor_count": 0, "session_count": 0}

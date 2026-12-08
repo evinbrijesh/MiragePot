@@ -22,32 +22,33 @@ import time
 import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, cast
 
 import paramiko
-from colorama import Fore, Style, init as colorama_init
+from colorama import Fore, Style
+from colorama import init as colorama_init
 
-from .command_handler import handle_command, init_session_state, EXIT_SENTINEL
-from .defense_module import calculate_threat_score, apply_tarpit
+from .ai_interface import ensure_ollama_running
+from .command_handler import EXIT_SENTINEL, handle_command, init_session_state
+from .config import get_config
+from .defense_module import apply_tarpit, calculate_threat_score
+from .enrichment import enrich_ip
+from .honeytokens import get_honeytokens_summary
+from .metrics import get_metrics_collector, start_metrics_server
+from .notifications import get_notifier
+from .rate_limiter import get_rate_limiter
+from .session_export import SessionData as _SessionData
+from .siem_export import ship_session as ship_session_to_siem
 from .ssh_interface import (
     SSHServer,
     create_listening_socket,
-    get_or_create_host_key,
-    get_all_host_keys,
     extract_fingerprint_from_transport,
+    get_all_host_keys,
+    get_or_create_host_key,
 )
-from .tty_handler import TTYHandler, handle_clear_command, ANSI_CLEAR_SCREEN
-from .ai_interface import verify_ollama_setup, ensure_ollama_running
-from .config import get_config
 from .ttp_detector import get_attack_summary
-from .honeytokens import get_honeytokens_summary
-from .rate_limiter import get_rate_limiter
-from .metrics import get_metrics_collector, start_metrics_server
-from .notifications import get_notifier
-from .enrichment import enrich_ip
+from .tty_handler import ANSI_CLEAR_SCREEN, TTYHandler
 from .victim_state import record_session as record_victim_session
-from .siem_export import ship_session as ship_session_to_siem
-from .session_export import SessionData as _SessionData
 
 # Initialize color output for local console
 colorama_init(autoreset=True)
@@ -154,7 +155,7 @@ def _generate_login_banner() -> str:
         f"  System load:  {load_avg[0]}              Processes:             {processes}",
         f"  Usage of /:   {disk_usage}.{random.randint(0, 9)}% of 48.29GB   Users logged in:       {users}",
         f"  Memory usage: {memory_usage}%                 IPv4 address for eth0: 192.168.1.{random.randint(10, 250)}",
-        f"  Swap usage:   0%",
+        "  Swap usage:   0%",
         "",
     ]
 
@@ -229,7 +230,7 @@ def _rotate_logs(log_dir: Path, max_age_days: int = 30, max_files: int = 10000) 
         LOGGER.warning("Log rotation failed: %s", exc)
 
 
-def _update_live_sessions(session_log: Dict[str, Any], remove: bool = False) -> None:
+def _update_live_sessions(session_log: dict[str, Any], remove: bool = False) -> None:
     """Update the live sessions file for real-time dashboard streaming.
 
     Args:
@@ -242,7 +243,7 @@ def _update_live_sessions(session_log: Dict[str, Any], remove: bool = False) -> 
     try:
         with _live_sessions_lock:
             # Load existing live sessions
-            live_data: Dict[str, Any] = {"sessions": [], "last_updated": ""}
+            live_data: dict[str, Any] = {"sessions": [], "last_updated": ""}
             if LIVE_SESSIONS_FILE.exists():
                 try:
                     live_data = json.loads(
@@ -254,8 +255,8 @@ def _update_live_sessions(session_log: Dict[str, Any], remove: bool = False) -> 
                         parse_exc,
                     )
 
-            sessions: List[Dict[str, Any]] = cast(
-                List[Dict[str, Any]], live_data.get("sessions", [])
+            sessions: list[dict[str, Any]] = cast(
+                list[dict[str, Any]], live_data.get("sessions", [])
             )
             session_id = cast(str, session_log.get("session_id", ""))
 
@@ -306,7 +307,7 @@ def _update_live_sessions(session_log: Dict[str, Any], remove: bool = False) -> 
         LOGGER.debug("Failed to update live sessions: %s", exc)
 
 
-def _new_session_log(attacker_ip: str, attacker_port: int) -> Dict[str, Any]:
+def _new_session_log(attacker_ip: str, attacker_port: int) -> dict[str, Any]:
     """Create initial structure for a session log dict."""
     # P5-09: Use cryptographically random session IDs instead of timestamp+thread ID,
     # which is predictable and could allow an attacker to enumerate session log files.
@@ -339,7 +340,7 @@ def _make_json_safe(obj: Any) -> Any:
     return obj
 
 
-def _enrich_and_export_session(session_log: Dict[str, Any]) -> None:
+def _enrich_and_export_session(session_log: dict[str, Any]) -> None:
     """Attach IP enrichment and ship the session to the SIEM endpoint.
 
     Both features are opt-in via config and every failure path is
@@ -370,7 +371,7 @@ def _enrich_and_export_session(session_log: Dict[str, Any]) -> None:
         LOGGER.debug("Victim state update failed: %s", exc)
 
 
-def _save_session_log(session_log: Dict[str, Any]) -> None:
+def _save_session_log(session_log: dict[str, Any]) -> None:
     """Persist a session log to JSON file."""
     session_id = session_log.get("session_id", f"session_{int(time.time())}")
     path = LOG_DIR / f"{session_id}.json"
@@ -381,17 +382,17 @@ def _save_session_log(session_log: Dict[str, Any]) -> None:
         LOGGER.error("Failed to write session log %s: %s", session_id, exc)
 
 
-def _append_command(session_log: Dict[str, Any], entry: Dict[str, Any]) -> None:
+def _append_command(session_log: dict[str, Any], entry: dict[str, Any]) -> None:
     """P5-11: Append a command entry, capping the list at 1000 to prevent unbounded
     memory growth during long-running or automated attack sessions."""
-    cmds: List[Dict[str, Any]] = session_log["commands"]
+    cmds: list[dict[str, Any]] = session_log["commands"]
     if len(cmds) >= 1000:
         cmds.pop(0)
     cmds.append(entry)
 
 
 def _estimate_skill_level(
-    session_log: Dict[str, Any], tier_usage: Dict[str, int]
+    session_log: dict[str, Any], tier_usage: dict[str, int]
 ) -> str:
     """Estimate attacker skill level based on session behavior.
 
@@ -415,12 +416,10 @@ def _estimate_skill_level(
 
     # Tier distribution analysis
     filesystem_ratio = tier_usage.get("filesystem", 0) / total_commands
-    llm_ratio = tier_usage.get("llm", 0) / total_commands
 
     # TTP analysis
     ttp_summary = session_log.get("ttp_summary", {})
     risk_level = ttp_summary.get("risk_level", "low")
-    current_stage = ttp_summary.get("current_stage", "reconnaissance")
     stages_seen = len(ttp_summary.get("stages_seen", []))
 
     # Honeytoken analysis
@@ -460,8 +459,8 @@ def _estimate_skill_level(
 
 
 def _generate_attacker_profile(
-    session_log: Dict[str, Any], tier_usage: Dict[str, int]
-) -> Dict[str, Any]:
+    session_log: dict[str, Any], tier_usage: dict[str, int]
+) -> dict[str, Any]:
     """Generate a comprehensive attacker profile from session data.
 
     Analyzes the complete session to create a profile including:
@@ -511,7 +510,7 @@ def _generate_attacker_profile(
     return profile
 
 
-def _save_attacker_profile(profile: Dict[str, Any]) -> None:
+def _save_attacker_profile(profile: dict[str, Any]) -> None:
     """Save an attacker profile to the profiles directory.
 
     Args:
@@ -1204,7 +1203,7 @@ class HoneypotServer:
         """
         self.host = host
         self.port = port
-        self._socket: Optional[socket.socket] = None
+        self._socket: socket.socket | None = None
         self._running = False
         self._host_key = get_or_create_host_key()
         # P2-07: Load all key types for multi-algorithm support.
@@ -1262,7 +1261,7 @@ class HoneypotServer:
                     thread.start()
                     LOGGER.debug("Started handler thread for %s:%s", addr[0], addr[1])
                     self._threads.append(thread)
-                except socket.timeout:
+                except TimeoutError:
                     continue
         except KeyboardInterrupt:
             LOGGER.info("Received interrupt signal")

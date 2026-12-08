@@ -158,8 +158,8 @@ pm2 restart all
 
 def _generate_auth_log() -> str:
     """Generate realistic auth.log entries."""
-    from datetime import datetime, timedelta
     import random
+    from datetime import datetime, timedelta
 
     hostname = get_config().honeypot.hostname
     lines = []
@@ -169,7 +169,7 @@ def _generate_auth_log() -> str:
     users = ["root", "user", "admin"]
     ips = ["192.168.1.100", "10.0.0.50", "172.16.0.25"]
 
-    for i in range(50):
+    for _i in range(50):
         ts = base_time + timedelta(hours=random.randint(0, 168))
         ts_str = ts.strftime("%b %d %H:%M:%S")
 
@@ -197,14 +197,12 @@ def _generate_auth_log() -> str:
 
 def _generate_syslog() -> str:
     """Generate realistic syslog entries."""
-    from datetime import datetime, timedelta
     import random
+    from datetime import datetime, timedelta
 
     hostname = get_config().honeypot.hostname
     lines = []
     base_time = datetime.now() - timedelta(hours=24)
-
-    services = ["systemd", "kernel", "cron", "nginx", "mysql", "snapd"]
 
     messages = [
         ("systemd", "Started Session {} of user root."),
@@ -219,7 +217,7 @@ def _generate_syslog() -> str:
         ("snapd", "autorefresh.go:540: auto-refresh: all snaps are up-to-date"),
     ]
 
-    for i in range(40):
+    for _i in range(40):
         ts = base_time + timedelta(minutes=random.randint(0, 1440))
         ts_str = ts.strftime("%b %d %H:%M:%S")
         service, msg_template = random.choice(messages)
@@ -261,7 +259,7 @@ def binary_file_size(content: str) -> int:
     if not is_binary_sentinel(content):
         return len(content)
     try:
-        return int(content[len(_BINARY_PREFIX):].split(":", 1)[0])
+        return int(content[len(_BINARY_PREFIX) :].split(":", 1)[0])
     except (ValueError, IndexError):
         return 0
 
@@ -275,7 +273,7 @@ def render_file_content(content: str, max_bytes: int = 8192) -> str:
     if not is_binary_sentinel(content):
         return content
     try:
-        size_s, seed = content[len(_BINARY_PREFIX):].split(":", 1)
+        size_s, seed = content[len(_BINARY_PREFIX) :].split(":", 1)
         size = min(int(size_s), max_bytes)
     except (ValueError, IndexError):
         return ""

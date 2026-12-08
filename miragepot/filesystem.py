@@ -14,9 +14,9 @@ from __future__ import annotations
 import fnmatch
 import random
 import time
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
 
 
 @dataclass
@@ -110,7 +110,7 @@ class FileMetadata:
         mtime_str = self.format_mtime()
         return f"{mode_str} {self.nlink:>2} {self.owner:<8} {self.group:<8} {self.size:>8} {mtime_str} {name}"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "mode": oct(self.mode),
@@ -131,7 +131,7 @@ class FileMetadata:
 def create_default_metadata(
     content: str = "",
     is_dir: bool = False,
-    mode: Optional[int] = None,
+    mode: int | None = None,
     owner: str = "root",
     group: str = "root",
 ) -> FileMetadata:
@@ -161,7 +161,7 @@ def create_default_metadata(
     )
 
 
-def init_filesystem_metadata() -> Dict[str, FileMetadata]:
+def init_filesystem_metadata() -> dict[str, FileMetadata]:
     """Initialize metadata for the default filesystem.
 
     Returns a dict mapping paths to FileMetadata.
@@ -171,7 +171,7 @@ def init_filesystem_metadata() -> Dict[str, FileMetadata]:
     old_time = now - (365 * 24 * 3600)  # 1 year ago
     boot_time = now - (42 * 24 * 3600)  # 42 days ago (uptime)
 
-    metadata: Dict[str, FileMetadata] = {}
+    metadata: dict[str, FileMetadata] = {}
 
     # System directories
     system_dirs = [
@@ -313,8 +313,6 @@ def format_stat_output(path: str, meta: FileMetadata, content: str = "") -> str:
     change_time = format_time(meta.ctime)
     birth_time = "-"  # Linux typically doesn't track birth time
 
-    name = path.split("/")[-1] if path != "/" else "/"
-
     output = f"""  File: {path}
   Size: {size:<15} Blocks: {blocks:<10} IO Block: 4096   {file_type}
 Device: {device:<15} Inode: {meta.inode:<11} Links: {meta.nlink}
@@ -329,7 +327,7 @@ Change: {change_time}
 
 def handle_stat_command(
     args: str,
-    state: Dict[str, Any],
+    state: dict[str, Any],
 ) -> str:
     """Handle the stat command.
 
@@ -386,7 +384,7 @@ def handle_stat_command(
 
 def handle_chmod_command(
     args: str,
-    state: Dict[str, Any],
+    state: dict[str, Any],
 ) -> str:
     """Handle the chmod command (simulated).
 
@@ -454,7 +452,7 @@ def handle_chmod_command(
 
 def handle_chown_command(
     args: str,
-    state: Dict[str, Any],
+    state: dict[str, Any],
 ) -> str:
     """Handle the chown command (simulated).
 
@@ -549,7 +547,7 @@ def handle_chown_command(
 
 def handle_find_command(
     args: str,
-    state: Dict[str, Any],
+    state: dict[str, Any],
 ) -> str:
     """Handle the find command (simplified).
 

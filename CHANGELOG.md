@@ -53,6 +53,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/sys` entries, binary sentinels for wtmp/btmp/lastlog/faillog.
 - LLM pipeline: placeholder sanitizer, one validation-retry with the
   primary model, temperature default lowered to 0.4.
+- Synthesis tier now handles pipelines, `;`/`&&` chains and `>`/`>>`
+  redirects (incl. `2>/dev/null`), writing results into the fake FS.
+- Code quality: ruff E9/F clean, ~660 style fixes, black-formatted,
+  mypy clean (0 errors); CI lint job now enforces ruff + black + mypy.
+- Fixed dead code: `/root/passwords.txt` honeytoken file was generated
+  but never added to the fake FS; `rm -f` now suppresses missing-file
+  errors like real rm.
 
 ## [0.1.0] - 2025-09-09
 

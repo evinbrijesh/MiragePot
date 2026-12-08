@@ -13,7 +13,7 @@ import socket
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Any
 
 import paramiko
 from paramiko.common import (
@@ -40,13 +40,13 @@ class SSHFingerprint:
     """
 
     client_version: str = ""
-    kex_algorithms: List[str] = field(default_factory=list)
-    ciphers: List[str] = field(default_factory=list)
-    macs: List[str] = field(default_factory=list)
-    compression: List[str] = field(default_factory=list)
-    host_key_types: List[str] = field(default_factory=list)
+    kex_algorithms: list[str] = field(default_factory=list)
+    ciphers: list[str] = field(default_factory=list)
+    macs: list[str] = field(default_factory=list)
+    compression: list[str] = field(default_factory=list)
+    host_key_types: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "client_version": self.client_version,
@@ -68,7 +68,7 @@ class AuthAttempt:
     success: bool
     timestamp: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "method": self.method,
@@ -226,7 +226,7 @@ def get_or_create_host_key() -> paramiko.PKey:
     return ed25519_key
 
 
-def get_all_host_keys() -> List[paramiko.PKey]:
+def get_all_host_keys() -> list[paramiko.PKey]:
     """Return all host keys (Ed25519, ECDSA, RSA) in preference order.
 
     P2-07: Callers should add every key to the transport so the server can
@@ -242,9 +242,9 @@ def get_all_host_keys() -> List[paramiko.PKey]:
     ecdsa_path = base_path.parent / (base_path.stem + "_ecdsa" + base_path.suffix)
     rsa_path = base_path.parent / (base_path.stem + "_rsa" + base_path.suffix)
 
-    keys: List[paramiko.PKey] = []
+    keys: list[paramiko.PKey] = []
 
-    loaders: List[Tuple[Path, Any]] = [
+    loaders: list[tuple[Path, Any]] = [
         (ed25519_path, paramiko.Ed25519Key),
         (ecdsa_path, paramiko.ECDSAKey),
         (rsa_path, paramiko.RSAKey),
@@ -336,16 +336,16 @@ class SSHServer(paramiko.ServerInterface):
         self._attempt_count: int = 0
 
         # Forensic data collection
-        self.auth_attempts: List[AuthAttempt] = []
-        self.successful_username: Optional[str] = None
-        self.successful_password: Optional[str] = None
-        self.pty_info: Dict[str, Any] = {}
-        self.exec_command: Optional[str] = None
+        self.auth_attempts: list[AuthAttempt] = []
+        self.successful_username: str | None = None
+        self.successful_password: str | None = None
+        self.pty_info: dict[str, Any] = {}
+        self.exec_command: str | None = None
 
     def check_channel_request(self, kind: str, chanid: int) -> int:
         if kind == "session":
-            return OPEN_SUCCEEDED
-        return OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+            return int(OPEN_SUCCEEDED)
+        return int(OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED)
 
     def check_auth_password(self, username: str, password: str) -> int:
         """Accept password after a realistic number of failed attempts.
@@ -364,7 +364,7 @@ class SSHServer(paramiko.ServerInterface):
             LOGGER.info(
                 "Auth attempt: user=%s (rejected — max attempts exceeded)", username
             )
-            return AUTH_FAILED
+            return int(AUTH_FAILED)
 
         # P2-04: Fail the first N attempts to avoid instant-accept detection
         if self._attempt_count <= self._fail_before_accept:
@@ -381,7 +381,7 @@ class SSHServer(paramiko.ServerInterface):
                 username,
                 self._attempt_count,
             )
-            return AUTH_FAILED
+            return int(AUTH_FAILED)
 
         attempt = AuthAttempt(
             method="password",
@@ -399,7 +399,7 @@ class SSHServer(paramiko.ServerInterface):
         LOGGER.info(
             "Auth attempt: user=%s attempt=%d (accepted)", username, self._attempt_count
         )
-        return AUTH_SUCCESSFUL
+        return int(AUTH_SUCCESSFUL)
 
     def check_auth_publickey(self, username: str, key: paramiko.PKey) -> int:
         """Reject public key auth but record the attempt."""
@@ -423,7 +423,7 @@ class SSHServer(paramiko.ServerInterface):
 
         LOGGER.info("Auth attempt: user=%s pubkey=%s (rejected)", username, key_fp[:16])
         # Reject public key auth to force password auth (more intel)
-        return AUTH_FAILED
+        return int(AUTH_FAILED)
 
     def get_allowed_auths(self, username: str) -> str:
         # P2-08: Only advertise password auth.  Advertising publickey causes
@@ -484,7 +484,7 @@ class SSHServer(paramiko.ServerInterface):
         self.event.set()
         return True
 
-    def get_auth_summary(self) -> Dict[str, Any]:
+    def get_auth_summary(self) -> dict[str, Any]:
         """Get a summary of authentication data for session logging."""
         return {
             "attempts": [a.to_dict() for a in self.auth_attempts],
@@ -493,7 +493,7 @@ class SSHServer(paramiko.ServerInterface):
             "attempt_count": len(self.auth_attempts),
         }
 
-    def get_session_metadata(self) -> Dict[str, Any]:
+    def get_session_metadata(self) -> dict[str, Any]:
         """Get all captured session metadata."""
         return {
             "auth": self.get_auth_summary(),

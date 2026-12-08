@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from typing import Dict, cast
+from typing import cast
 
-from .constants import CACHE_PATH, LOGGER
 from ..config import get_config
+from .constants import CACHE_PATH, LOGGER
 
 
-def _load_cache() -> Dict[str, str]:
+def _load_cache() -> dict[str, str]:
     """Load cached command outputs from JSON.
 
     P3-10: Replace the hardcoded placeholder hostname "miragepot" (stored in
@@ -22,13 +22,13 @@ def _load_cache() -> Dict[str, str]:
         raw = CACHE_PATH.read_text(encoding="utf-8")
         if not raw.strip():
             return {}
-        data = cast(Dict[str, str], json.loads(raw))
+        data = cast(dict[str, str], json.loads(raw))
 
         # P3-10: Substitute any occurrences of the literal "miragepot" hostname
         # placeholder with the configured honeypot hostname.
         configured_hostname = get_config().honeypot.hostname
         if configured_hostname and configured_hostname != "miragepot":
-            substituted: Dict[str, str] = {}
+            substituted: dict[str, str] = {}
             for key, value in data.items():
                 if "miragepot" in value:
                     value = value.replace("miragepot", configured_hostname)

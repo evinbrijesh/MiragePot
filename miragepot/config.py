@@ -14,7 +14,6 @@ import os
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 # Try to load .env file if python-dotenv is available
 try:
@@ -138,7 +137,7 @@ class LoggingConfig:
             "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         )
     )
-    file: Optional[Path] = field(
+    file: Path | None = field(
         default_factory=lambda: (
             Path(_get_env("MIRAGEPOT_LOG_FILE", ""))
             if _get_env("MIRAGEPOT_LOG_FILE", "")
@@ -247,7 +246,7 @@ class EnrichmentConfig:
     geoip_enabled: bool = field(
         default_factory=lambda: _get_env_bool("MIRAGEPOT_ENRICHMENT_GEOIP", True)
     )
-    geoip_db_path: Optional[Path] = field(
+    geoip_db_path: Path | None = field(
         default_factory=lambda: (
             Path(_get_env("MIRAGEPOT_GEOIP_DB", ""))
             if _get_env("MIRAGEPOT_GEOIP_DB", "")
@@ -308,7 +307,7 @@ class Config:
 
 
 # Global configuration instance
-_config: Optional[Config] = None
+_config: Config | None = None
 _config_lock: threading.Lock = threading.Lock()
 
 

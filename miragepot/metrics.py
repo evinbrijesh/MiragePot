@@ -21,19 +21,18 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
-from importlib.metadata import version as _pkg_version, PackageNotFoundError
-from pathlib import Path
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _pkg_version
 from threading import Lock
-from typing import Dict, List, Optional
 
 from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
     Counter,
     Gauge,
     Histogram,
     Info,
     generate_latest,
-    REGISTRY,
-    CONTENT_TYPE_LATEST,
 )
 
 logger = logging.getLogger(__name__)
@@ -242,9 +241,9 @@ class MetricsCollector:
     def __init__(self):
         self._lock = Lock()
         self._start_time = time.time()
-        self._unique_ips: Dict[str, datetime] = {}  # ip -> last_seen
+        self._unique_ips: dict[str, datetime] = {}  # ip -> last_seen
         self._unique_creds: set = set()
-        self._country_codes: Dict[str, int] = defaultdict(int)
+        self._country_codes: dict[str, int] = defaultdict(int)
 
         # Resolve version dynamically from package metadata so it always
         # matches pyproject.toml, with a safe fallback for dev installs.
@@ -309,9 +308,7 @@ class MetricsCollector:
     # Command Metrics
     # -------------------------------------------------------------------------
 
-    def record_command(
-        self, command: str, score: int, command_type: Optional[str] = None
-    ):
+    def record_command(self, command: str, score: int, command_type: str | None = None):
         """Record a command execution.
 
         Args:
@@ -343,7 +340,7 @@ class MetricsCollector:
     # Attacker Metrics
     # -------------------------------------------------------------------------
 
-    def record_attacker_ip(self, ip: str, country_code: Optional[str] = None):
+    def record_attacker_ip(self, ip: str, country_code: str | None = None):
         """Record an attacker IP address.
 
         Args:
@@ -403,9 +400,7 @@ class MetricsCollector:
     # LLM Metrics
     # -------------------------------------------------------------------------
 
-    def record_llm_request(
-        self, model: str, result: str, latency: Optional[float] = None
-    ):
+    def record_llm_request(self, model: str, result: str, latency: float | None = None):
         """Record an LLM API request.
 
         Args:
@@ -538,7 +533,7 @@ class MetricsCollector:
 # =============================================================================
 
 # Global singleton instance
-_metrics_collector: Optional[MetricsCollector] = None
+_metrics_collector: MetricsCollector | None = None
 # P5-06: Lock to prevent a race condition where two threads simultaneously find
 # _metrics_collector is None and both create a MetricsCollector (double-init).
 _metrics_collector_lock = Lock()
@@ -582,7 +577,7 @@ def start_metrics_server(port: int = 9090, host: str = "0.0.0.0"):
               The docker-compose port mapping (127.0.0.1:9090:9090) ensures the
               endpoint is only reachable from localhost on the host machine.)
     """
-    from http.server import HTTPServer, BaseHTTPRequestHandler
+    from http.server import BaseHTTPRequestHandler, HTTPServer
     from threading import Thread
 
     collector = get_metrics_collector()

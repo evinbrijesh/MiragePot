@@ -4,34 +4,29 @@ from __future__ import annotations
 
 import random
 import time
-from typing import Any, Dict
+from typing import Any
 
-from .constants import LOGGER
-from .fake_content import (
-    _generate_realistic_bash_history,
-    _generate_auth_log,
-    _generate_syslog,
-)
 from ..config import get_config
-from ..victim_state import get_auth_log, get_bash_history
-from .fake_content import binary_sentinel
 from ..filesystem import (
-    FileMetadata,
-    create_default_metadata,
     init_filesystem_metadata,
+)
+from ..honeytokens import (
+    generate_aws_credentials_content,
+    generate_env_file_content,
+    generate_passwords_file_content,
+    generate_session_id,
+    init_honeytokens,
 )
 from ..system_state import init_system_state
 from ..ttp_detector import init_ttp_state
-from ..honeytokens import (
-    init_honeytokens,
-    generate_env_file_content,
-    generate_passwords_file_content,
-    generate_aws_credentials_content,
-    generate_session_id,
+from ..victim_state import get_auth_log, get_bash_history
+from .fake_content import (
+    _generate_syslog,
+    binary_sentinel,
 )
 
 
-def init_session_state() -> Dict[str, Any]:
+def init_session_state() -> dict[str, Any]:
     """Initialize a new session state for a connection.
 
     This seeds a comprehensive, realistic Ubuntu 20.04 server filesystem that
@@ -187,17 +182,7 @@ def init_session_state() -> Dict[str, Any]:
         stripe_key_token.value if stripe_key_token else "sk_live_51ABC123def456"
     )
 
-    aws_key_token = honeytokens.tokens.get("aws_access_key")
-    aws_key = aws_key_token.value if aws_key_token else "AKIAIOSFODNN7EXAMPLE"
-
-    aws_secret_token = honeytokens.tokens.get("aws_secret_key")
-    aws_secret = (
-        aws_secret_token.value
-        if aws_secret_token
-        else "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-    )
-
-    files: Dict[str, str] = {
+    files: dict[str, str] = {
         # =====================================================================
         # /etc - System configuration files
         # =====================================================================
@@ -388,7 +373,7 @@ def init_session_state() -> Dict[str, Any]:
             "#\n"
             "Defaults\tenv_reset\n"
             "Defaults\tmail_badpass\n"
-            "Defaults\tsecure_path=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\"\n"
+            'Defaults\tsecure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"\n'
             "\n"
             "# User privilege specification\n"
             "root\tALL=(ALL:ALL) ALL\n"
@@ -399,7 +384,7 @@ def init_session_state() -> Dict[str, Any]:
             "# Allow members of group sudo to execute any command\n"
             "user\tALL=(ALL:ALL) NOPASSWD: ALL\n"
             "\n"
-            "# See sudoers(5) for more information on \"#include\" directives:\n"
+            '# See sudoers(5) for more information on "#include" directives:\n'
             "@includedir /etc/sudoers.d\n"
         ),
         "/etc/motd": (
@@ -643,6 +628,8 @@ def init_session_state() -> Dict[str, Any]:
             "Host github.com\n"
             "    IdentityFile ~/.ssh/id_rsa_github\n"
         ),
+        # Credentials dump (honeytoken)
+        "/root/passwords.txt": passwords_content,
         # AWS credentials (honeytoken)
         "/root/.aws/credentials": aws_credentials_content,
         "/root/.aws/config": (
@@ -1021,5 +1008,3 @@ def init_session_state() -> Dict[str, Any]:
         # Tier usage tracking for attacker profiling (P4 enhancement)
         "tier_usage": {"filesystem": 0, "cache": 0, "llm": 0},
     }
-
-

@@ -6,7 +6,9 @@ import logging
 import secrets
 from pathlib import Path
 
-MIRAGEPOT_DIR = Path(__file__).resolve().parent.parent  # Package directory for static assets
+MIRAGEPOT_DIR = (
+    Path(__file__).resolve().parent.parent
+)  # Package directory for static assets
 CACHE_PATH = MIRAGEPOT_DIR / "cache.json"
 
 LOGGER = logging.getLogger("miragepot.command_handler")

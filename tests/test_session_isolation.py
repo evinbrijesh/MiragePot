@@ -98,6 +98,13 @@ class TestSessionIsolation:
         session_a = init_session_state()
         session_b = init_session_state()
 
+        # tty_state is only attached by the live SSH path (server.py);
+        # attach per-session TTYState objects here to mirror that behavior.
+        from miragepot.tty_handler import TTYState
+
+        session_a["tty_state"] = TTYState()
+        session_b["tty_state"] = TTYState()
+
         # Execute commands in session A
         handle_command("ls", session_a)
         handle_command("pwd", session_a)

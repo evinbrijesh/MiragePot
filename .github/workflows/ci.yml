@@ -39,7 +39,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Ruff (if configured)
-        run: |
-          pip install ruff || true
-          ruff check miragepot/ dashboard/ scripts/ --select E9,F 2>/dev/null || true
+      - name: Install linters
+        run: pip install "ruff>=0.1" "black>=23" "mypy>=1.0"
+      - name: Ruff (errors + pyflakes)
+        run: ruff check miragepot/ dashboard/ scripts/ --select E9,F
+      - name: Black formatting check
+        run: black --check miragepot/ dashboard/ scripts/
+      - name: Mypy type check
+        run: mypy miragepot/ --ignore-missing-imports

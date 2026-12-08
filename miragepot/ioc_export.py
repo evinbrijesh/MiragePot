@@ -26,10 +26,9 @@ import io
 import json
 import logging
 import re
-import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .actor_correlation import _load_sessions
 from .config import get_config
@@ -48,7 +47,9 @@ _NOTABLE_COMMAND_RE = re.compile(
 )
 
 
-def _attr(misp_type: str, value: str, comment: str = "", category: str = "Network activity") -> Dict[str, Any]:
+def _attr(
+    misp_type: str, value: str, comment: str = "", category: str = "Network activity"
+) -> dict[str, Any]:
     return {
         "type": misp_type,
         "category": category,
@@ -58,15 +59,20 @@ def _attr(misp_type: str, value: str, comment: str = "", category: str = "Networ
     }
 
 
-def _extract_from_session(session: Dict[str, Any]) -> List[Dict[str, Any]]:
-    attrs: List[Dict[str, Any]] = []
+def _extract_from_session(session: dict[str, Any]) -> list[dict[str, Any]]:
+    attrs: list[dict[str, Any]] = []
     ip = session.get("attacker_ip", "")
     sid = session.get("session_id", "")
     ts = session.get("login_time", "")
 
     if ip and ip not in ("127.0.0.1", "::1", "localhost"):
         attrs.append(
-            _attr("ip-src", ip, f"MiragePot session {sid} @ {ts}", "External Attack Source")
+            _attr(
+                "ip-src",
+                ip,
+                f"MiragePot session {sid} @ {ts}",
+                "External Attack Source",
+            )
         )
 
     for attempt in session.get("download_attempts", []) or []:
@@ -80,7 +86,9 @@ def _extract_from_session(session: Dict[str, Any]) -> List[Dict[str, Any]]:
             for domain in set(_DOMAIN_RE.findall(source)):
                 attrs.append(_attr("domain", domain, comment))
         if dest:
-            attrs.append(_attr("filename", dest.rsplit("/", 1)[-1], comment, "Payload delivery"))
+            attrs.append(
+                _attr("filename", dest.rsplit("/", 1)[-1], comment, "Payload delivery")
+            )
 
     # Notable commands as 'other' attributes (bounded)
     seen_cmds: set = set()
@@ -102,13 +110,13 @@ def _extract_from_session(session: Dict[str, Any]) -> List[Dict[str, Any]]:
     return attrs
 
 
-def build_iocs(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
+def build_iocs(logs_dir: Path | None = None) -> dict[str, Any]:
     """Collect all IoCs from session logs."""
     cfg = get_config()
     sessions = _load_sessions(logs_dir or cfg.logs_dir)
 
     # Dedup attributes by (type, value)
-    seen: Dict[tuple, Dict[str, Any]] = {}
+    seen: dict[tuple, dict[str, Any]] = {}
     for s in sessions:
         for a in _extract_from_session(s):
             key = (a["type"], a["value"])
@@ -116,7 +124,9 @@ def build_iocs(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
                 seen[key] = a
             else:
                 # merge comments
-                seen[key]["comment"] = (seen[key].get("comment", "") + " | " + a.get("comment", ""))[:500]
+                seen[key]["comment"] = (
+                    seen[key].get("comment", "") + " | " + a.get("comment", "")
+                )[:500]
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -126,14 +136,18 @@ def build_iocs(logs_dir: Optional[Path] = None) -> Dict[str, Any]:
     }
 
 
-def to_misp_event(iocs: Dict[str, Any], event_info: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+def to_misp_event(
+    iocs: dict[str, Any], event_info: dict[str, str] | None = None
+) -> dict[str, Any]:
     """Wrap collected attributes in a MISP Event object."""
     info = event_info or {}
     return {
         "Event": {
             "info": {
                 "uuid": hashlib.sha256(
-                    (iocs.get("generated_at", "") + str(iocs.get("attribute_count"))).encode()
+                    (
+                        iocs.get("generated_at", "") + str(iocs.get("attribute_count"))
+                    ).encode()
                 ).hexdigest(),
                 "threat_level_id": "2",
                 "analysis": "2",
@@ -152,22 +166,28 @@ def to_misp_event(iocs: Dict[str, Any], event_info: Optional[Dict[str, str]] = N
     }
 
 
-def to_misp_json(iocs: Dict[str, Any]) -> str:
+def to_misp_json(iocs: dict[str, Any]) -> str:
     return json.dumps(to_misp_event(iocs), indent=2)
 
 
-def to_csv(iocs: Dict[str, Any]) -> str:
+def to_csv(iocs: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["type", "category", "value", "comment", "to_ids"])
     for a in iocs.get("attributes", []):
         writer.writerow(
-            [a.get("type"), a.get("category"), a.get("value"), a.get("comment"), a.get("to_ids")]
+            [
+                a.get("type"),
+                a.get("category"),
+                a.get("value"),
+                a.get("comment"),
+                a.get("to_ids"),
+            ]
         )
     return buf.getvalue()
 
 
-def export(logs_dir: Optional[Path] = None, fmt: str = "misp") -> str:
+def export(logs_dir: Path | None = None, fmt: str = "misp") -> str:
     iocs = build_iocs(logs_dir)
     if fmt == "csv":
         return to_csv(iocs)

@@ -21,8 +21,9 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 from threading import Lock
+from typing import Any
+
 import requests
 
 from .metrics import get_metrics_collector
@@ -58,7 +59,7 @@ class RateLimiter:
             max_per_minute: Maximum notifications allowed per minute
         """
         self.max_per_minute = max_per_minute
-        self.tokens = max_per_minute
+        self.tokens: float = float(max_per_minute)
         self.last_refill = time.time()
         self.lock = Lock()
 
@@ -156,7 +157,7 @@ class NotificationManager:
         return colors.get(risk_level, 0x808080)  # Gray default
 
     def _send_discord_webhook(
-        self, embed: Dict[str, Any], file_path: Optional[Path] = None
+        self, embed: dict[str, Any], file_path: Path | None = None
     ) -> bool:
         """Send message to Discord webhook.
 
@@ -232,7 +233,7 @@ class NotificationManager:
                 "discord", notification_type, "http_error"
             )
             LOGGER.error(
-                f"Failed to send Discord notification: HTTP {e.response.status_code}"
+                f"Failed to send Discord notification: HTTP {getattr(e.response, 'status_code', 'unknown')}"
             )
             return False
         except requests.exceptions.RequestException as e:
@@ -250,7 +251,7 @@ class NotificationManager:
             LOGGER.error(f"Failed to send Discord notification: unexpected error {e}")
             return False
 
-    def send_session_end_summary(self, session_log: Dict[str, Any]) -> None:
+    def send_session_end_summary(self, session_log: dict[str, Any]) -> None:
         """Send notification when high-risk session ends.
 
         Args:
@@ -282,7 +283,7 @@ class NotificationManager:
         duration = session_log.get("duration_seconds", 0)
         commands_count = len(session_log.get("commands", []))
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": f"🚨 {risk_level.upper()} RISK ATTACK SESSION ENDED",
             "color": self._get_risk_color(risk_level),
             "fields": [
@@ -365,7 +366,7 @@ class NotificationManager:
 
             # If file doesn't exist yet, create it from session_log data
             if not file_path.exists():
-                LOGGER.info(f"Session log not found, creating from session_log data")
+                LOGGER.info("Session log not found, creating from session_log data")
                 try:
                     log_dir.mkdir(parents=True, exist_ok=True)
                     with open(file_path, "w") as f:
@@ -407,7 +408,7 @@ class NotificationManager:
         # Truncate long commands
         display_command = command[:200] + "..." if len(command) > 200 else command
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": "⚡ HIGH THREAT COMMAND DETECTED",
             "color": 0xFF0000,  # Red
             "fields": [
@@ -462,7 +463,7 @@ class NotificationManager:
 
         display_command = command[:150] + "..." if len(command) > 150 else command
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": "🍯 HONEYTOKEN ACCESSED",
             "color": 0xFFC107,  # Amber/Yellow
             "fields": [
@@ -484,7 +485,7 @@ class NotificationManager:
     def send_exfiltration_alert(
         self,
         destination: str,
-        tokens: List[str],
+        tokens: list[str],
         command: str,
         session_id: str,
         attacker_ip: str,
@@ -515,7 +516,7 @@ class NotificationManager:
         display_command = command[:150] + "..." if len(command) > 150 else command
         tokens_text = "\n".join([f"  • {t}" for t in tokens[:5]])
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": "🚨 HONEYTOKEN EXFILTRATION ATTEMPT",
             "color": 0xFF0000,  # Red
             "fields": [
@@ -540,7 +541,7 @@ class NotificationManager:
 
 
 # Global notifier instance
-_notifier: Optional[NotificationManager] = None
+_notifier: NotificationManager | None = None
 
 
 def get_notifier() -> NotificationManager:

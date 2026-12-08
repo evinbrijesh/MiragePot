@@ -62,16 +62,51 @@ COMMANDS = [
 
 # Commands that legitimately exist in the fake environment
 EXISTING_COMMANDS = {
-    "ls", "cat", "head", "uname", "id", "whoami", "w", "last", "history",
-    "env", "sort", "df", "free", "ps", "netstat", "ss", "ip", "crontab",
-    "tail", "find", "grep", "pwd", "cd", "echo", "wc", "file", "du",
+    "ls",
+    "cat",
+    "head",
+    "uname",
+    "id",
+    "whoami",
+    "w",
+    "last",
+    "history",
+    "env",
+    "sort",
+    "df",
+    "free",
+    "ps",
+    "netstat",
+    "ss",
+    "ip",
+    "crontab",
+    "tail",
+    "find",
+    "grep",
+    "pwd",
+    "cd",
+    "echo",
+    "wc",
+    "file",
+    "du",
 }
 # Paths guaranteed present in the fake filesystem
-EXISTING_PATHS = ["/etc/passwd", "/etc/shadow", "/proc/cpuinfo",
-                  "/var/log/auth.log", "/etc/nginx/nginx.conf"]
+EXISTING_PATHS = [
+    "/etc/passwd",
+    "/etc/shadow",
+    "/proc/cpuinfo",
+    "/var/log/auth.log",
+    "/etc/nginx/nginx.conf",
+]
 
-INTERNAL_LEAKS = ["UNKNOWN COMMAND HANDLING", "miragepot", "honeypot",
-                  "system_prompt", "as an ai", "language model"]
+INTERNAL_LEAKS = [
+    "UNKNOWN COMMAND HANDLING",
+    "miragepot",
+    "honeypot",
+    "system_prompt",
+    "as an ai",
+    "language model",
+]
 
 
 def _first_token(cmd: str) -> str:
@@ -102,8 +137,12 @@ def score_output(command: str, out: str) -> dict:
             fails["no_such_file"] = True
 
     # wrong-tool heuristic: ps-table output for a command that isn't ps/top/htop
-    if _first_token(command) not in ("ps", "top", "htop") and \
-            "PID" in out and "%CPU" in out and "COMMAND" in out:
+    if (
+        _first_token(command) not in ("ps", "top", "htop")
+        and "PID" in out
+        and "%CPU" in out
+        and "COMMAND" in out
+    ):
         fails["wrong_tool_hint"] = True
 
     return {k: v for k, v in fails.items() if v}
@@ -120,8 +159,7 @@ def run_model(model: str, commands: list[str]) -> dict:
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": f"$ {cmd}\n"},
                 ],
-                options={"temperature": 0.7, "num_predict": 512,
-                         "num_ctx": 3072},
+                options={"temperature": 0.7, "num_predict": 512, "num_ctx": 3072},
                 keep_alive="30m",
             )
             out = r["message"]["content"]
@@ -129,13 +167,19 @@ def run_model(model: str, commands: list[str]) -> dict:
         except Exception as exc:  # noqa: BLE001
             out, lat = f"__ERROR__ {exc}", time.time() - t
         fails = score_output(cmd, out)
-        results.append({
-            "command": cmd, "latency": round(lat, 2),
-            "fails": fails, "pass": not fails,
-            "output_head": out[:160],
-        })
-        print(f"  [{model}] {cmd[:45]:<45} {lat:5.2f}s "
-              f"{'PASS' if not fails else 'FAIL:' + ','.join(fails)}")
+        results.append(
+            {
+                "command": cmd,
+                "latency": round(lat, 2),
+                "fails": fails,
+                "pass": not fails,
+                "output_head": out[:160],
+            }
+        )
+        print(
+            f"  [{model}] {cmd[:45]:<45} {lat:5.2f}s "
+            f"{'PASS' if not fails else 'FAIL:' + ','.join(fails)}"
+        )
     return {"model": model, "results": results}
 
 

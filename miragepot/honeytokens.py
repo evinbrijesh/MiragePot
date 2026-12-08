@@ -18,10 +18,9 @@ import hashlib
 import hmac
 import secrets
 import string
-import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from .config import get_config
 
@@ -36,7 +35,7 @@ class HoneytokenAccess:
     command: str
     context: str  # How it was accessed (cat, grep, exfiltrate, etc.)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "token_id": self.token_id,
@@ -57,9 +56,9 @@ class Honeytoken:
     location: str  # Where it's embedded (file path)
     created_time: str
     access_count: int = 0
-    last_accessed: Optional[str] = None
+    last_accessed: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "token_id": self.token_id,
@@ -77,11 +76,11 @@ class SessionHoneytokens:
     """Container for all honeytokens in a session."""
 
     session_id: str
-    tokens: Dict[str, Honeytoken] = field(default_factory=dict)
-    accesses: List[HoneytokenAccess] = field(default_factory=list)
-    exfiltration_attempts: List[Dict[str, Any]] = field(default_factory=list)
+    tokens: dict[str, Honeytoken] = field(default_factory=dict)
+    accesses: list[HoneytokenAccess] = field(default_factory=list)
+    exfiltration_attempts: list[dict[str, Any]] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "session_id": self.session_id,
@@ -409,9 +408,9 @@ def record_token_access(
 
 def record_exfiltration_attempt(
     honeytokens: SessionHoneytokens,
-    token_ids: List[str],
+    token_ids: list[str],
     command: str,
-    destination: Optional[str] = None,
+    destination: str | None = None,
 ) -> None:
     """Record an attempt to exfiltrate honeytokens.
 
@@ -441,7 +440,7 @@ def record_exfiltration_attempt(
 def check_command_for_token_access(
     command: str,
     honeytokens: SessionHoneytokens,
-) -> List[str]:
+) -> list[str]:
     """Check if a command might access honeytokens.
 
     Returns list of token IDs that may have been accessed.
@@ -490,7 +489,7 @@ def check_command_for_token_access(
 def check_for_exfiltration(
     command: str,
     honeytokens: SessionHoneytokens,
-) -> tuple[bool, Optional[str]]:
+) -> tuple[bool, str | None]:
     """Check if a command might be exfiltrating data.
 
     Returns (is_exfiltration, destination).
@@ -511,7 +510,7 @@ def check_for_exfiltration(
 
     import re
 
-    for cmd_name, pattern in exfil_patterns:
+    for _cmd_name, pattern in exfil_patterns:
         if re.search(pattern, command_lower):
             # Try to extract destination
             destination = None
@@ -539,7 +538,7 @@ def check_for_exfiltration(
     return False, None
 
 
-def get_honeytokens_summary(honeytokens: SessionHoneytokens) -> Dict[str, Any]:
+def get_honeytokens_summary(honeytokens: SessionHoneytokens) -> dict[str, Any]:
     """Get a summary of honeytoken activity for logging."""
     accessed_types = set()
     for access in honeytokens.accesses:
@@ -548,7 +547,7 @@ def get_honeytokens_summary(honeytokens: SessionHoneytokens) -> Dict[str, Any]:
     return {
         "total_tokens": len(honeytokens.tokens),
         "total_accesses": len(honeytokens.accesses),
-        "unique_tokens_accessed": len(set(a.token_id for a in honeytokens.accesses)),
+        "unique_tokens_accessed": len({a.token_id for a in honeytokens.accesses}),
         "accessed_token_types": list(accessed_types),
         "exfiltration_attempts": len(honeytokens.exfiltration_attempts),
         "high_risk": len(honeytokens.exfiltration_attempts) > 0,

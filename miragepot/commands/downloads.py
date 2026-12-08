@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
-from .paths import _normalize_path
-from .fake_content import _fake_file_content
 from ..download_capture import (
     DownloadAttempt,
     detect_download_attempt,
     get_url_domain,
 )
+from .fake_content import _fake_file_content
+from .paths import _normalize_path
 
 
-def _handle_download_command(command: str, state: Dict[str, Any]) -> str:
+def _handle_download_command(command: str, state: dict[str, Any]) -> str:
     """Handle download commands (wget, curl, scp, tftp, ftp, rsync).
 
     Captures download attempt details for forensics and returns realistic
@@ -33,11 +33,9 @@ def _handle_download_command(command: str, state: Dict[str, Any]) -> str:
     return _generate_download_response(attempt, state)
 
 
-def _generate_download_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_download_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic fake output for download commands."""
     tool = attempt.tool
-    source = attempt.source
-    destination = attempt.destination
 
     if tool == "wget":
         return _generate_wget_response(attempt, state)
@@ -55,7 +53,7 @@ def _generate_download_response(attempt: DownloadAttempt, state: Dict[str, Any])
     return ""
 
 
-def _generate_wget_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_wget_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic wget output."""
     source = attempt.source
     destination = attempt.destination
@@ -115,12 +113,11 @@ def _generate_wget_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> 
     return "\n".join(output_lines)
 
 
-def _generate_curl_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_curl_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic curl output."""
     source = attempt.source
     destination = attempt.destination
     flags = attempt.flags
-    method = attempt.method or "GET"
 
     # Check for silent mode
     silent = "-s" in flags or "--silent" in flags
@@ -132,7 +129,7 @@ def _generate_curl_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> 
 
     # If output file specified, show progress
     if not silent:
-        output = f"""  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+        output = """  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
                                  Dload  Upload   Total   Spent    Left  Speed
 100  1256  100  1256    0     0  12560      0 --:--:-- --:--:-- --:--:-- 12560
 """
@@ -157,7 +154,7 @@ def _generate_curl_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> 
     return output
 
 
-def _generate_scp_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_scp_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic scp output."""
     source = attempt.source
     destination = attempt.destination
@@ -194,20 +191,17 @@ def _generate_scp_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> s
     return f"{filename}                                     100% 1256     1.2KB/s   00:00\n"
 
 
-def _generate_tftp_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_tftp_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic tftp output."""
-    source = attempt.source
-    destination = attempt.destination
     method = attempt.method or "get"
 
     if method == "get":
-        filename = destination or "file"
-        return f"Received 1256 bytes in 0.1 seconds\n"
+        return "Received 1256 bytes in 0.1 seconds\n"
     else:
-        return f"Sent 1256 bytes in 0.1 seconds\n"
+        return "Sent 1256 bytes in 0.1 seconds\n"
 
 
-def _generate_ftp_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_ftp_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic ftp connection output.
 
     FTP is interactive, so we simulate the initial connection.
@@ -222,7 +216,7 @@ def _generate_ftp_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> s
 Name ({host}:root): """
 
 
-def _generate_rsync_response(attempt: DownloadAttempt, state: Dict[str, Any]) -> str:
+def _generate_rsync_response(attempt: DownloadAttempt, state: dict[str, Any]) -> str:
     """Generate realistic rsync output."""
     source = attempt.source
     destination = attempt.destination

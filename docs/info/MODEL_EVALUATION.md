@@ -246,3 +246,7 @@ deterministically or auto-retried; expected rubric pass rate for
 qwen2.5:3b moves from 19/22 toward 22/22, with the caveat that the
 rubric battery itself overlaps heavily with synthesis coverage (which is
 the point — production behaviour is what matters).
+
+Update (same day): the synthesis tier was extended to pipelines, `;`/`&&`
+chains and `>`/`>>` redirects — the remaining structured-command gap.
+`||` and input redirects still fall through to the LLM by design.

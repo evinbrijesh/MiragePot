@@ -13,11 +13,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import logging
 import socket
 import sys
 import time
-from typing import List, Tuple
 
 try:
     import paramiko
@@ -32,7 +30,7 @@ except ImportError:
 
 
 # Demo command sequence: (command, delay_after_seconds)
-DEMO_COMMANDS: List[Tuple[str, float]] = [
+DEMO_COMMANDS: list[tuple[str, float]] = [
     ("id", 2),
     ("whoami", 1),
     ("uname -a", 1.5),

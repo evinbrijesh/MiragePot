@@ -17,7 +17,7 @@ __author__ = "Evin Brijesh"
 __email__ = "evinbrijesh@example.com"
 __license__ = "MIT"
 
-from .config import get_config, Config
+from .config import Config, get_config
 
 __all__ = [
     "__version__",

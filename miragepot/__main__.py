@@ -25,13 +25,12 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Optional, cast
+from typing import cast
 
 from .config import get_config
 
@@ -50,19 +49,19 @@ def setup_logging(level: str) -> None:
 
 def print_banner() -> None:
     """Print the MiragePot startup banner."""
-    banner = r"""
-    __  __ _                       ____        _   
-   |  \/  (_)_ __ __ _  __ _  ___ |  _ \ ___ | |_ 
+    banner = rf"""
+    __  __ _                       ____        _
+   |  \/  (_)_ __ __ _  __ _  ___ |  _ \ ___ | |_
    | |\/| | | '__/ _` |/ _` |/ _ \| |_) / _ \| __|
-   | |  | | | | | (_| | (_| |  __/|  __/ (_) | |_ 
+   | |  | | | | | (_| | (_| |  __/|  __/ (_) | |_
    |_|  |_|_|_|  \__,_|\__, |\___||_|   \___/ \__|
-                       |___/                      
-    AI-Driven Adaptive SSH Honeypot v{}
-    """.format(__version__)
+                       |___/
+    AI-Driven Adaptive SSH Honeypot v{__version__}
+    """
     print(banner)
 
 
-def start_dashboard(port: int) -> Optional[subprocess.Popen]:
+def start_dashboard(port: int) -> subprocess.Popen | None:
     """Start the Streamlit dashboard in a subprocess."""
     config = get_config()
     dashboard_path = config.project_root / "dashboard" / "app.py"
@@ -98,9 +97,9 @@ def start_dashboard(port: int) -> Optional[subprocess.Popen]:
 def run_server(host: str, port: int) -> None:
     """Run the SSH honeypot server."""
     # Import here to avoid circular imports
-    from .server import HoneypotServer
     from .ai_interface import verify_ollama_setup
     from .metrics import start_metrics_server
+    from .server import HoneypotServer
 
     # Start Prometheus metrics server so Prometheus can scrape it.
     # Must be called before HoneypotServer.run() — that method skips this
@@ -188,7 +187,7 @@ def cmd_sessions_list(args: argparse.Namespace) -> int:
 
 def cmd_sessions_show(args: argparse.Namespace) -> int:
     """Show details of a specific session."""
-    from .session_export import load_session, export_as_text
+    from .session_export import export_as_text, load_session
 
     config = get_config()
     logs_dir = config.logs_dir
@@ -200,7 +199,7 @@ def cmd_sessions_show(args: argparse.Namespace) -> int:
 
     if session_path is None:
         print(f"Session not found: {session_id}")
-        print(f"Use 'miragepot sessions list' to see available sessions.")
+        print("Use 'miragepot sessions list' to see available sessions.")
         return 1
 
     try:
@@ -228,7 +227,7 @@ def cmd_sessions_export(args: argparse.Namespace) -> int:
 
     if session_path is None:
         print(f"Session not found: {session_id}")
-        print(f"Use 'miragepot sessions list' to see available sessions.")
+        print("Use 'miragepot sessions list' to see available sessions.")
         return 1
 
     # Determine output path
@@ -273,7 +272,7 @@ def cmd_sessions_replay(args: argparse.Namespace) -> int:
 
     if session_path is None:
         print(f"Session not found: {session_id}")
-        print(f"Use 'miragepot sessions list' to see available sessions.")
+        print("Use 'miragepot sessions list' to see available sessions.")
         return 1
 
     try:
@@ -308,7 +307,9 @@ def cmd_actors_list(args: argparse.Namespace) -> int:
         save_actors(doc)
         print(f"Actors document saved to: {get_config().data_dir / 'actors.json'}")
 
-    print(f"\n{doc['session_count']} sessions clustered into {doc['actor_count']} actor(s)\n")
+    print(
+        f"\n{doc['session_count']} sessions clustered into {doc['actor_count']} actor(s)\n"
+    )
     for a in doc["actors"]:
         ips = ", ".join(a["ips"][:3]) + ("..." if len(a["ips"]) > 3 else "")
         print(
@@ -349,7 +350,7 @@ def cmd_ioc_export(args: argparse.Namespace) -> int:
     return 0
 
 
-def _find_session_file(logs_dir: Path, session_id: str) -> Optional[Path]:
+def _find_session_file(logs_dir: Path, session_id: str) -> Path | None:
     """Find a session file by ID (exact or partial match)."""
     if not logs_dir.exists():
         return None
@@ -540,9 +541,7 @@ For more information, visit: https://github.com/evinbrijesh/MiragePot
         default="misp",
         help="Output format (default: misp JSON event)",
     )
-    ioc_export.add_argument(
-        "--output", "-o", help="Output file (default: stdout)"
-    )
+    ioc_export.add_argument("--output", "-o", help="Output file (default: stdout)")
     ioc_export.set_defaults(func=cmd_ioc_export)
 
     args = parser.parse_args()

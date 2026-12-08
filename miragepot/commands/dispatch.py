@@ -2,50 +2,50 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Tuple, cast
+from typing import Any, cast
 
-from .handlers import (
-    _handle_cd,
-    _handle_pwd,
-    _handle_mkdir,
-    _handle_touch,
-    _handle_ls,
-    _handle_cat,
-    _handle_rm,
-    _handle_echo,
-    _handle_echo_redirection,
-    _handle_history,
-)
-from .downloads import _handle_download_command
+from ..download_capture import is_download_command
 from ..filesystem import (
-    handle_stat_command,
     handle_chmod_command,
     handle_chown_command,
     handle_find_command,
+    handle_stat_command,
 )
 from ..system_state import (
     SystemState,
-    init_system_state,
-    handle_ps_command,
-    handle_netstat_command,
-    handle_ss_command,
     handle_free_command,
+    handle_hostname_command,
+    handle_id_command,
+    handle_netstat_command,
+    handle_ps_command,
+    handle_ss_command,
+    handle_uname_command,
     handle_uptime_command,
     handle_w_command,
     handle_who_command,
-    handle_hostname_command,
-    handle_id_command,
-    handle_uname_command,
     handle_whoami_command,
+    init_system_state,
 )
-from ..download_capture import is_download_command
+from .downloads import _handle_download_command
+from .handlers import (
+    _handle_cat,
+    _handle_cd,
+    _handle_echo,
+    _handle_echo_redirection,
+    _handle_history,
+    _handle_ls,
+    _handle_mkdir,
+    _handle_pwd,
+    _handle_rm,
+    _handle_touch,
+)
 
 
 # Phase 3.1: O(1) dispatch dict for builtin commands
 # Maps command name -> (handler_func, args_offset)
 # handler_func takes (args, state) and returns str output
 # args_offset is where args start after command name (e.g., "cd " = 3)
-def _get_builtin_dispatch() -> Dict[str, tuple]:
+def _get_builtin_dispatch() -> dict[str, tuple]:
     """Build dispatch dict for builtin commands (lazy initialization)."""
     return {
         "pwd": (lambda args, state: _handle_pwd(state), 3),
@@ -65,7 +65,7 @@ def _get_builtin_dispatch() -> Dict[str, tuple]:
 
 
 # System state commands dispatch (need sys_state not just state)
-def _get_sysstate_dispatch() -> Dict[str, tuple]:
+def _get_sysstate_dispatch() -> dict[str, tuple]:
     """Build dispatch dict for system state commands."""
     return {
         "ps": (lambda args, sys_state: handle_ps_command(args, sys_state), 3),
@@ -76,7 +76,7 @@ def _get_sysstate_dispatch() -> Dict[str, tuple]:
 
 
 # Exact match commands (no args)
-_EXACT_MATCH_COMMANDS: Dict[str, str] = {
+_EXACT_MATCH_COMMANDS: dict[str, str] = {
     "uptime": "uptime",
     "w": "w",
     "who": "who",
@@ -85,11 +85,11 @@ _EXACT_MATCH_COMMANDS: Dict[str, str] = {
 }
 
 # Lazy-initialized dispatch dicts (populated on first use)
-_BUILTIN_DISPATCH: Optional[Dict[str, tuple]] = None
-_SYSSTATE_DISPATCH: Optional[Dict[str, tuple]] = None
+_BUILTIN_DISPATCH: dict[str, tuple] | None = None
+_SYSSTATE_DISPATCH: dict[str, tuple] | None = None
 
 
-def handle_builtin(command: str, state: Dict[str, Any]) -> Tuple[bool, str]:
+def handle_builtin(command: str, state: dict[str, Any]) -> tuple[bool, str]:
     """Handle built-in filesystem-related commands.
 
     Phase 3.1: Uses O(1) dispatch dict lookup instead of if/elif chain.

@@ -23,7 +23,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 LOGGER = logging.getLogger(__name__)
@@ -35,17 +35,17 @@ class DownloadAttempt:
 
     tool: str  # wget, curl, scp, tftp, ftp, rsync
     source: str  # URL or remote path
-    destination: Optional[str] = None  # Local destination path
+    destination: str | None = None  # Local destination path
     timestamp: str = field(
         default_factory=lambda: (
             datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         )
     )
     raw_command: str = ""  # The full command as entered
-    flags: List[str] = field(default_factory=list)  # Additional flags used
-    method: Optional[str] = None  # HTTP method for curl (GET, POST, etc.)
+    flags: list[str] = field(default_factory=list)  # Additional flags used
+    method: str | None = None  # HTTP method for curl (GET, POST, etc.)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "tool": self.tool,
@@ -58,7 +58,7 @@ class DownloadAttempt:
         }
 
 
-def parse_wget_command(command: str) -> Optional[DownloadAttempt]:
+def parse_wget_command(command: str) -> DownloadAttempt | None:
     """Parse wget command and extract download details.
 
     Handles common wget patterns:
@@ -194,7 +194,7 @@ def parse_wget_command(command: str) -> Optional[DownloadAttempt]:
     )
 
 
-def parse_curl_command(command: str) -> Optional[DownloadAttempt]:
+def parse_curl_command(command: str) -> DownloadAttempt | None:
     """Parse curl command and extract download details.
 
     Handles common curl patterns:
@@ -324,7 +324,7 @@ def parse_curl_command(command: str) -> Optional[DownloadAttempt]:
     )
 
 
-def parse_scp_command(command: str) -> Optional[DownloadAttempt]:
+def parse_scp_command(command: str) -> DownloadAttempt | None:
     """Parse scp command and extract transfer details.
 
     Handles common scp patterns:
@@ -407,7 +407,7 @@ def parse_scp_command(command: str) -> Optional[DownloadAttempt]:
     )
 
 
-def parse_tftp_command(command: str) -> Optional[DownloadAttempt]:
+def parse_tftp_command(command: str) -> DownloadAttempt | None:
     """Parse tftp command and extract transfer details.
 
     Handles common tftp patterns:
@@ -525,7 +525,7 @@ def parse_tftp_command(command: str) -> Optional[DownloadAttempt]:
     )
 
 
-def parse_ftp_command(command: str) -> Optional[DownloadAttempt]:
+def parse_ftp_command(command: str) -> DownloadAttempt | None:
     """Parse ftp command and extract connection details.
 
     FTP is interactive, so we mostly capture the connection attempt.
@@ -578,7 +578,7 @@ def parse_ftp_command(command: str) -> Optional[DownloadAttempt]:
     )
 
 
-def parse_rsync_command(command: str) -> Optional[DownloadAttempt]:
+def parse_rsync_command(command: str) -> DownloadAttempt | None:
     """Parse rsync command and extract transfer details.
 
     Handles common rsync patterns:
@@ -657,7 +657,7 @@ DOWNLOAD_PARSERS = [
 ]
 
 
-def detect_download_attempt(command: str) -> Optional[DownloadAttempt]:
+def detect_download_attempt(command: str) -> DownloadAttempt | None:
     """Check if command is a download attempt and parse it.
 
     Returns DownloadAttempt if detected, None otherwise.
@@ -692,7 +692,7 @@ def is_download_command(command: str) -> bool:
     return first_word in {"wget", "curl", "scp", "tftp", "ftp", "rsync"}
 
 
-def extract_urls_from_command(command: str) -> List[str]:
+def extract_urls_from_command(command: str) -> list[str]:
     """Extract all URLs from a command string.
 
     Useful for commands that might have multiple URLs or for
@@ -713,7 +713,7 @@ def extract_urls_from_command(command: str) -> List[str]:
     return cleaned
 
 
-def get_url_domain(url: str) -> Optional[str]:
+def get_url_domain(url: str) -> str | None:
     """Extract domain from a URL."""
     try:
         parsed = urlparse(url)

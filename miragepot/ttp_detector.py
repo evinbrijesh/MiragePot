@@ -25,12 +25,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from .ttp_techniques import (
-    AttackStage,
-    COMPILED_PATTERNS,
     COMMAND_CHAIN_PATTERNS,
+    COMPILED_PATTERNS,
+    AttackStage,
 )
 
 
@@ -50,7 +50,7 @@ class TTPIndicator:
         )
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "technique_id": self.technique_id,
@@ -67,19 +67,19 @@ class TTPIndicator:
 class SessionTTPState:
     """Tracks TTP state across a session."""
 
-    commands_history: List[str] = field(default_factory=list)
-    indicators: List[TTPIndicator] = field(default_factory=list)
-    stages_seen: Set[str] = field(default_factory=set)
+    commands_history: list[str] = field(default_factory=list)
+    indicators: list[TTPIndicator] = field(default_factory=list)
+    stages_seen: set[str] = field(default_factory=set)
     current_stage: AttackStage = AttackStage.UNKNOWN
 
     # Track specific activities for pattern detection
     recon_commands: int = 0
     credential_commands: int = 0
     persistence_commands: int = 0
-    files_accessed: List[str] = field(default_factory=list)
-    hosts_contacted: List[str] = field(default_factory=list)
+    files_accessed: list[str] = field(default_factory=list)
+    hosts_contacted: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "commands_history": self.commands_history,
@@ -94,13 +94,12 @@ class SessionTTPState:
         }
 
 
-
 def init_ttp_state() -> SessionTTPState:
     """Initialize TTP tracking state for a new session."""
     return SessionTTPState()
 
 
-def analyze_command(command: str, ttp_state: SessionTTPState) -> List[TTPIndicator]:
+def analyze_command(command: str, ttp_state: SessionTTPState) -> list[TTPIndicator]:
     """Analyze a single command for TTP indicators.
 
     Args:
@@ -110,7 +109,7 @@ def analyze_command(command: str, ttp_state: SessionTTPState) -> List[TTPIndicat
     Returns:
         List of detected TTP indicators
     """
-    indicators: List[TTPIndicator] = []
+    indicators: list[TTPIndicator] = []
     stripped = command.strip()
 
     if not stripped:
@@ -163,9 +162,9 @@ def analyze_command(command: str, ttp_state: SessionTTPState) -> List[TTPIndicat
     return indicators
 
 
-def _check_command_chains(ttp_state: SessionTTPState) -> List[TTPIndicator]:
+def _check_command_chains(ttp_state: SessionTTPState) -> list[TTPIndicator]:
     """Check for multi-command attack patterns."""
-    indicators: List[TTPIndicator] = []
+    indicators: list[TTPIndicator] = []
     history = ttp_state.commands_history
 
     if len(history) < 2:
@@ -202,7 +201,7 @@ def _check_command_chains(ttp_state: SessionTTPState) -> List[TTPIndicator]:
     return indicators
 
 
-def _matches_chain(history: List[str], chain: List[str]) -> bool:
+def _matches_chain(history: list[str], chain: list[str]) -> bool:
     """Check if command history contains the chain pattern.
 
     The chain commands don't need to be consecutive, just in order.
@@ -257,7 +256,7 @@ def _determine_current_stage(ttp_state: SessionTTPState) -> AttackStage:
     return AttackStage.UNKNOWN
 
 
-def get_attack_summary(ttp_state: SessionTTPState) -> Dict[str, Any]:
+def get_attack_summary(ttp_state: SessionTTPState) -> dict[str, Any]:
     """Get a summary of the attack based on TTP state.
 
     Returns a dictionary with:
@@ -268,7 +267,7 @@ def get_attack_summary(ttp_state: SessionTTPState) -> Dict[str, Any]:
     - key_indicators: Most significant TTP indicators
     """
     # Count unique techniques
-    techniques = set(i.technique_id for i in ttp_state.indicators)
+    techniques = {i.technique_id for i in ttp_state.indicators}
 
     # Determine risk level
     high_confidence_count = sum(
@@ -297,7 +296,9 @@ def get_attack_summary(ttp_state: SessionTTPState) -> Dict[str, Any]:
     # Get key indicators (high confidence only)
     key_indicators = [
         i.to_dict() for i in ttp_state.indicators if i.confidence == "high"
-    ][:10]  # Limit to top 10
+    ][
+        :10
+    ]  # Limit to top 10
 
     return {
         "current_stage": ttp_state.current_stage.value,

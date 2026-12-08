@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any
 
 from .config import get_config
 
@@ -34,7 +35,7 @@ class SessionCommand:
     cwd: str = "/root"
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SessionCommand":
+    def from_dict(cls, data: dict[str, Any]) -> SessionCommand:
         """Create from dictionary."""
         return cls(
             timestamp=data.get("timestamp", ""),
@@ -54,19 +55,19 @@ class SessionData:
     attacker_ip: str
     attacker_port: int
     login_time: str
-    logout_time: Optional[str]
-    duration_seconds: Optional[float]
-    ssh_fingerprint: Optional[Dict[str, Any]]
-    auth: Optional[Dict[str, Any]]
-    pty_info: Optional[Dict[str, Any]]
-    commands: List[SessionCommand]
-    download_attempts: List[Dict[str, Any]]
-    ttp_summary: Optional[Dict[str, Any]]
-    honeytokens_summary: Optional[Dict[str, Any]]
-    enrichment: Optional[Dict[str, Any]] = None
+    logout_time: str | None
+    duration_seconds: float | None
+    ssh_fingerprint: dict[str, Any] | None
+    auth: dict[str, Any] | None
+    pty_info: dict[str, Any] | None
+    commands: list[SessionCommand]
+    download_attempts: list[dict[str, Any]]
+    ttp_summary: dict[str, Any] | None
+    honeytokens_summary: dict[str, Any] | None
+    enrichment: dict[str, Any] | None = None
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SessionData":
+    def from_dict(cls, data: dict[str, Any]) -> SessionData:
         """Create from dictionary (e.g., loaded from JSON file)."""
         commands = [SessionCommand.from_dict(cmd) for cmd in data.get("commands", [])]
         return cls(
@@ -87,13 +88,13 @@ class SessionData:
         )
 
     @classmethod
-    def from_json_file(cls, path: Path) -> "SessionData":
+    def from_json_file(cls, path: Path) -> SessionData:
         """Load session data from a JSON file."""
         content = path.read_text(encoding="utf-8")
         data = json.loads(content)
         return cls.from_dict(data)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {
             "session_id": self.session_id,
@@ -137,7 +138,7 @@ def export_as_text(session: SessionData, include_metadata: bool = True) -> str:
 
     if include_metadata:
         lines.append("=" * 70)
-        lines.append(f"MiragePot Session Transcript")
+        lines.append("MiragePot Session Transcript")
         lines.append("=" * 70)
         lines.append(f"Session ID:    {session.session_id}")
         lines.append(f"Attacker IP:   {session.attacker_ip}:{session.attacker_port}")
@@ -469,7 +470,7 @@ def replay_session(
 def iter_replay_session(
     session: SessionData,
     speed: float = 1.0,
-) -> Iterator[Dict[str, Any]]:
+) -> Iterator[dict[str, Any]]:
     """Iterate through session for replay without blocking.
 
     Yields dictionaries with timing and output information that can be
@@ -491,7 +492,7 @@ def iter_replay_session(
 
     prev_time = None
 
-    for i, cmd in enumerate(session.commands):
+    for _i, cmd in enumerate(session.commands):
         # Calculate delay from previous command
         delay = 0.0
         if prev_time is not None:
@@ -549,7 +550,7 @@ def load_session(session_path: Path) -> SessionData:
     return SessionData.from_json_file(session_path)
 
 
-def list_sessions(logs_dir: Path) -> List[Dict[str, Any]]:
+def list_sessions(logs_dir: Path) -> list[dict[str, Any]]:
     """List all available sessions in the logs directory.
 
     Args:
@@ -570,15 +571,15 @@ def list_sessions(logs_dir: Path) -> List[Dict[str, Any]]:
                     "login_time": data.get("login_time", ""),
                     "duration_seconds": data.get("duration_seconds", 0),
                     "command_count": len(data.get("commands", [])),
-                    "risk_level": data.get("ttp_summary", {}).get(
-                        "risk_level", "unknown"
-                    )
-                    if data.get("ttp_summary")
-                    else "unknown",
+                    "risk_level": (
+                        data.get("ttp_summary", {}).get("risk_level", "unknown")
+                        if data.get("ttp_summary")
+                        else "unknown"
+                    ),
                     "path": str(path),
                 }
             )
-        except (json.JSONDecodeError, IOError):
+        except (OSError, json.JSONDecodeError):
             continue
 
     return sessions

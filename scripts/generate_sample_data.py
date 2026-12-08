@@ -21,10 +21,9 @@ import argparse
 import json
 import random
 import secrets
-import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 # Fixed seed for reproducibility
 random.seed(42)
@@ -66,7 +65,7 @@ def format_timestamp(dt: datetime) -> str:
 # ============================================================================
 
 
-def generate_ssh_fingerprint(archetype: str) -> Dict[str, Any]:
+def generate_ssh_fingerprint(archetype: str) -> dict[str, Any]:
     """Generate realistic SSH client fingerprint based on attacker archetype."""
     fingerprints = {
         "scanner": {
@@ -152,7 +151,7 @@ def generate_ssh_fingerprint(archetype: str) -> Dict[str, Any]:
 
 def generate_auth_summary(
     username: str, password: str, failed_attempts: int = 0
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Generate authentication summary with optional failed attempts."""
     attempts = []
 
@@ -190,7 +189,7 @@ def generate_auth_summary(
     }
 
 
-def generate_pty_info(archetype: str) -> Dict[str, Any]:
+def generate_pty_info(archetype: str) -> dict[str, Any]:
     """Generate PTY (terminal) information based on attacker type."""
     # Scripts and bots: smaller terminals
     # Interactive users: larger terminals
@@ -310,13 +309,7 @@ def generate_command_response(command: str, cwd: str = "/root") -> str:
     elif cmd in ["wget", "curl"]:
         # Simulate download success
         return ""
-    elif cmd == "chmod":
-        return ""
-    elif cmd == "mkdir":
-        return ""
-    elif cmd == "useradd":
-        return ""
-    elif cmd == "echo":
+    elif cmd == "chmod" or cmd == "mkdir" or cmd == "useradd" or cmd == "echo":
         return ""
     elif cmd == "crontab":
         if "-l" in cmd_parts:
@@ -330,9 +323,7 @@ def generate_command_response(command: str, cwd: str = "/root") -> str:
             return "find: '/root': Permission denied\nfind: '/var/log': Permission denied\n"
     elif cmd == "for":
         return ""  # Loop output varies
-    elif cmd == "unset":
-        return ""
-    elif cmd == "export":
+    elif cmd == "unset" or cmd == "export":
         return ""
     elif cmd == "shred":
         return (
@@ -431,7 +422,7 @@ def determine_tier(command: str) -> str:
     return "cache"
 
 
-def extract_cwd(commands: List[str], default_cwd: str = "/root") -> str:
+def extract_cwd(commands: list[str], default_cwd: str = "/root") -> str:
     """Extract current working directory from command sequence."""
     cwd = default_cwd
     for cmd in commands:
@@ -449,8 +440,8 @@ def extract_cwd(commands: List[str], default_cwd: str = "/root") -> str:
 
 
 def generate_command_entries(
-    commands: List[str], start_time: datetime
-) -> Tuple[List[Dict[str, Any]], datetime]:
+    commands: list[str], start_time: datetime
+) -> tuple[list[dict[str, Any]], datetime]:
     """Generate command entries with realistic timing and responses."""
     entries = []
     current_time = start_time
@@ -497,8 +488,8 @@ def generate_command_entries(
 
 
 def generate_ttp_indicators(
-    commands: List[str], command_entries: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
+    commands: list[str], command_entries: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Generate TTP indicators based on commands executed."""
     indicators = []
 
@@ -773,7 +764,7 @@ def generate_ttp_indicators(
     return indicators
 
 
-def generate_ttp_summary(indicators: List[Dict[str, Any]]) -> Dict[str, Any]:
+def generate_ttp_summary(indicators: list[dict[str, Any]]) -> dict[str, Any]:
     """Generate TTP summary from indicators."""
     if not indicators:
         return {
@@ -788,8 +779,8 @@ def generate_ttp_summary(indicators: List[Dict[str, Any]]) -> Dict[str, Any]:
             "persistence_commands": 0,
         }
 
-    stages_seen = list(set(ind["stage"] for ind in indicators))
-    technique_count = len(set(ind["technique_id"] for ind in indicators))
+    stages_seen = list({ind["stage"] for ind in indicators})
+    technique_count = len({ind["technique_id"] for ind in indicators})
 
     # Determine current stage (most advanced)
     stage_order = [
@@ -857,10 +848,10 @@ def generate_ttp_summary(indicators: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def generate_honeytoken_accesses(
-    commands: List[str],
-    honeytoken_files: List[str],
-    command_entries: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+    commands: list[str],
+    honeytoken_files: list[str],
+    command_entries: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Generate honeytoken access records."""
     accesses = []
 
@@ -904,7 +895,7 @@ def generate_honeytoken_accesses(
     return accesses
 
 
-def generate_honeytokens_summary(accesses: List[Dict[str, Any]]) -> Dict[str, Any]:
+def generate_honeytokens_summary(accesses: list[dict[str, Any]]) -> dict[str, Any]:
     """Generate honeytoken summary."""
     if not accesses:
         return {
@@ -916,8 +907,8 @@ def generate_honeytokens_summary(accesses: List[Dict[str, Any]]) -> Dict[str, An
             "high_risk": False,
         }
 
-    unique_tokens = len(set(acc["token_id"] for acc in accesses))
-    accessed_types = list(set(acc["token_type"] for acc in accesses))
+    unique_tokens = len({acc["token_id"] for acc in accesses})
+    accessed_types = list({acc["token_type"] for acc in accesses})
 
     # Check for exfiltration (wget/curl after accessing honeytokens)
     exfil_attempts = sum(
@@ -944,8 +935,8 @@ def generate_honeytokens_summary(accesses: List[Dict[str, Any]]) -> Dict[str, An
 
 
 def generate_download_attempts(
-    commands: List[str], command_entries: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
+    commands: list[str], command_entries: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Generate download attempt records."""
     attempts = []
 
@@ -997,7 +988,7 @@ def generate_download_attempts(
 # ============================================================================
 
 
-def calculate_tier_usage(commands: List[str]) -> Dict[str, int]:
+def calculate_tier_usage(commands: list[str]) -> dict[str, int]:
     """Calculate tier usage breakdown."""
     usage = {"filesystem": 0, "cache": 0, "llm": 0}
 
@@ -1013,7 +1004,7 @@ def calculate_tier_usage(commands: List[str]) -> Dict[str, int]:
 # ============================================================================
 
 
-def generate_session_1() -> Dict[str, Any]:
+def generate_session_1() -> dict[str, Any]:
     """Session 1 - Quick Scanner (Script Kiddie)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=7)
@@ -1024,10 +1015,10 @@ def generate_session_1() -> Dict[str, Any]:
     ttp_indicators = generate_ttp_indicators(commands, command_entries)
     ttp_summary = generate_ttp_summary(ttp_indicators)
 
-    honeytoken_accesses: List[Dict[str, Any]] = []
+    honeytoken_accesses: list[dict[str, Any]] = []
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1046,7 +1037,7 @@ def generate_session_1() -> Dict[str, Any]:
     }
 
 
-def generate_session_2() -> Dict[str, Any]:
+def generate_session_2() -> dict[str, Any]:
     """Session 2 - Credential Harvester (Intermediate)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=7)
@@ -1071,7 +1062,7 @@ def generate_session_2() -> Dict[str, Any]:
     )
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1090,7 +1081,7 @@ def generate_session_2() -> Dict[str, Any]:
     }
 
 
-def generate_session_3() -> Dict[str, Any]:
+def generate_session_3() -> dict[str, Any]:
     """Session 3 - Payload Dropper (Intermediate)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=7)
@@ -1110,7 +1101,7 @@ def generate_session_3() -> Dict[str, Any]:
     ttp_indicators = generate_ttp_indicators(commands, command_entries)
     ttp_summary = generate_ttp_summary(ttp_indicators)
 
-    honeytoken_accesses: List[Dict[str, Any]] = []
+    honeytoken_accesses: list[dict[str, Any]] = []
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
     download_attempts = generate_download_attempts(commands, command_entries)
@@ -1132,7 +1123,7 @@ def generate_session_3() -> Dict[str, Any]:
     }
 
 
-def generate_session_4() -> Dict[str, Any]:
+def generate_session_4() -> dict[str, Any]:
     """Session 4 - Full Recon Bot (Intermediate)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=5)
@@ -1158,10 +1149,10 @@ def generate_session_4() -> Dict[str, Any]:
     ttp_indicators = generate_ttp_indicators(commands, command_entries)
     ttp_summary = generate_ttp_summary(ttp_indicators)
 
-    honeytoken_accesses: List[Dict[str, Any]] = []
+    honeytoken_accesses: list[dict[str, Any]] = []
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1180,7 +1171,7 @@ def generate_session_4() -> Dict[str, Any]:
     }
 
 
-def generate_session_5() -> Dict[str, Any]:
+def generate_session_5() -> dict[str, Any]:
     """Session 5 - Persistence Setter (Advanced)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=5)
@@ -1208,7 +1199,7 @@ def generate_session_5() -> Dict[str, Any]:
     )
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1227,7 +1218,7 @@ def generate_session_5() -> Dict[str, Any]:
     }
 
 
-def generate_session_6() -> Dict[str, Any]:
+def generate_session_6() -> dict[str, Any]:
     """Session 6 - Paranoid Attacker (Advanced)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=5)
@@ -1277,7 +1268,7 @@ def generate_session_6() -> Dict[str, Any]:
     }
 
 
-def generate_session_7() -> Dict[str, Any]:
+def generate_session_7() -> dict[str, Any]:
     """Session 7 - SSH Key Stealer (Intermediate)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=3)
@@ -1302,7 +1293,7 @@ def generate_session_7() -> Dict[str, Any]:
     )
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1321,7 +1312,7 @@ def generate_session_7() -> Dict[str, Any]:
     }
 
 
-def generate_session_8() -> Dict[str, Any]:
+def generate_session_8() -> dict[str, Any]:
     """Session 8 - Brute Force Leftover (Script Kiddie)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=3)
@@ -1332,10 +1323,10 @@ def generate_session_8() -> Dict[str, Any]:
     ttp_indicators = generate_ttp_indicators(commands, command_entries)
     ttp_summary = generate_ttp_summary(ttp_indicators)
 
-    honeytoken_accesses: List[Dict[str, Any]] = []
+    honeytoken_accesses: list[dict[str, Any]] = []
     honeytokens_summary = generate_honeytokens_summary(honeytoken_accesses)
 
-    download_attempts: List[Dict[str, Any]] = []
+    download_attempts: list[dict[str, Any]] = []
 
     return {
         "session_id": session_id,
@@ -1354,7 +1345,7 @@ def generate_session_8() -> Dict[str, Any]:
     }
 
 
-def generate_session_9() -> Dict[str, Any]:
+def generate_session_9() -> dict[str, Any]:
     """Session 9 - Web Shell Hunter (Intermediate)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=1)
@@ -1400,7 +1391,7 @@ def generate_session_9() -> Dict[str, Any]:
     }
 
 
-def generate_session_10() -> Dict[str, Any]:
+def generate_session_10() -> dict[str, Any]:
     """Session 10 - Advanced Persistent Threat (Advanced)."""
     session_id = generate_session_id()
     start_time = generate_start_time(days_ago=1)
@@ -1483,7 +1474,7 @@ def clean_sample_data() -> None:
     print("Clean complete.\n")
 
 
-def generate_all_sessions() -> List[Dict[str, Any]]:
+def generate_all_sessions() -> list[dict[str, Any]]:
     """Generate all 10 session archetypes."""
     generators = [
         ("Quick Scanner", generate_session_1),
@@ -1507,7 +1498,7 @@ def generate_all_sessions() -> List[Dict[str, Any]]:
     return sessions
 
 
-def save_session_log(session: Dict[str, Any]) -> None:
+def save_session_log(session: dict[str, Any]) -> None:
     """Save session log to JSON file."""
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -1517,7 +1508,7 @@ def save_session_log(session: Dict[str, Any]) -> None:
     path.write_text(json.dumps(session, indent=2), encoding="utf-8")
 
 
-def save_attacker_profile(session: Dict[str, Any]) -> None:
+def save_attacker_profile(session: dict[str, Any]) -> None:
     """Generate and save attacker profile."""
     PROFILES_DIR.mkdir(parents=True, exist_ok=True)
 

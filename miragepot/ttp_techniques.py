@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import List, Tuple
 
 
 class AttackStage(Enum):
@@ -35,7 +34,7 @@ class AttackStage(Enum):
 # TTP detection patterns - command patterns mapped to techniques
 # Format: (regex_pattern, technique_id, technique_name, stage, confidence, description)
 
-SINGLE_COMMAND_PATTERNS: List[Tuple[str, str, str, AttackStage, str, str]] = [
+SINGLE_COMMAND_PATTERNS: list[tuple[str, str, str, AttackStage, str, str]] = [
     # Reconnaissance - System Information Discovery (T1082)
     (
         r"^uname\b",
@@ -1935,7 +1934,7 @@ SINGLE_COMMAND_PATTERNS: List[Tuple[str, str, str, AttackStage, str, str]] = [
 ]
 
 # Multi-command patterns (command chains that together indicate an attack)
-COMMAND_CHAIN_PATTERNS: List[Tuple[List[str], str, str, AttackStage, str, str]] = [
+COMMAND_CHAIN_PATTERNS: list[tuple[list[str], str, str, AttackStage, str, str]] = [
     # Recon chain
     (
         ["whoami", "id", "cat /etc/passwd"],
@@ -2044,4 +2043,3 @@ COMPILED_PATTERNS = [
     (re.compile(pattern, re.IGNORECASE), tech_id, tech_name, stage, conf, desc)
     for pattern, tech_id, tech_name, stage, conf, desc in SINGLE_COMMAND_PATTERNS
 ]
-

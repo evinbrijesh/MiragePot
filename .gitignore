@@ -130,3 +130,5 @@ site/
 # Pre-commit
 .pre-commit-config.yaml.bak
 data/victim_state.json
+docs/paper/
+.commit-msg.txt

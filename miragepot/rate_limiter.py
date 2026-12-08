@@ -12,11 +12,10 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .config import SecurityConfig
+    pass
 
 LOGGER = logging.getLogger(__name__)
 
@@ -29,7 +28,7 @@ class ConnectionInfo:
     count: int = 0
     first_seen: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
-    blocked_until: Optional[float] = None
+    blocked_until: float | None = None
 
 
 class RateLimiter:
@@ -62,10 +61,10 @@ class RateLimiter:
         self.time_window = time_window
         self.block_duration = block_duration
 
-        self._connections: Dict[str, ConnectionInfo] = {}
+        self._connections: dict[str, ConnectionInfo] = {}
         self._active_count = 0
         self._lock = threading.Lock()
-        self._cleanup_thread: Optional[threading.Thread] = None
+        self._cleanup_thread: threading.Thread | None = None
         self._running = False
 
     def start_cleanup_thread(self) -> None:
@@ -349,7 +348,7 @@ class RateLimiter:
                 self._active_count,
             )
 
-    def get_stats(self) -> Dict[str, int]:
+    def get_stats(self) -> dict[str, int]:
         """Get current rate limiter statistics.
 
         Returns:
@@ -370,7 +369,7 @@ class RateLimiter:
 
 
 # Global rate limiter instance
-_rate_limiter: Optional[RateLimiter] = None
+_rate_limiter: RateLimiter | None = None
 _rate_limiter_lock = threading.Lock()
 
 

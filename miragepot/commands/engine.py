@@ -2,36 +2,36 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, cast
+from typing import Any, cast
 
-from .constants import MAX_COMMAND_LENGTH, EXIT_SENTINEL, LOGGER
-from .cache import CACHE
-from .validation import (
-    _is_prompt_injection,
-    _is_valid_command_name,
-    _get_first_word,
-)
-from .dispatch import handle_builtin
-from .interactive import _handle_interactive_command
 from ..ai_interface import query_llm
-from ..ttp_detector import (
-    SessionTTPState,
-    init_ttp_state,
-    analyze_command,
-)
+from ..defense_module import calculate_threat_score
 from ..honeytokens import (
     SessionHoneytokens,
     check_command_for_token_access,
     check_for_exfiltration,
-    record_token_access,
     record_exfiltration_attempt,
+    record_token_access,
 )
 from ..metrics import get_metrics_collector
-from ..defense_module import calculate_threat_score
 from ..notifications import get_notifier
+from ..ttp_detector import (
+    SessionTTPState,
+    analyze_command,
+    init_ttp_state,
+)
+from .cache import CACHE
+from .constants import EXIT_SENTINEL, LOGGER, MAX_COMMAND_LENGTH
+from .dispatch import handle_builtin
+from .interactive import _handle_interactive_command
+from .validation import (
+    _get_first_word,
+    _is_prompt_injection,
+    _is_valid_command_name,
+)
 
 
-def handle_command(command: str, session_state: Dict[str, Any]) -> str:
+def handle_command(command: str, session_state: dict[str, Any]) -> str:
     """Main command processing entry point.
 
     - Cleans the command.
@@ -94,7 +94,7 @@ def handle_command(command: str, session_state: Dict[str, Any]) -> str:
             try:
                 notifier = get_notifier()
                 # Get token details for notification
-                token_info = honeytokens.tokens.get(token_id, {})
+                token_info: Any = honeytokens.tokens.get(token_id, {})
                 token_type = (
                     token_info.get("type", token_id)
                     if isinstance(token_info, dict)
@@ -141,7 +141,11 @@ def handle_command(command: str, session_state: Dict[str, Any]) -> str:
                         token_names.append(token_id)
 
                 notifier.send_exfiltration_alert(
-                    destination, token_names, cmd, session_id, attacker_ip
+                    destination or "unknown",
+                    token_names,
+                    cmd,
+                    session_id,
+                    attacker_ip,
                 )
             except Exception as notif_exc:
                 LOGGER.error("Failed to send exfiltration notification: %s", notif_exc)

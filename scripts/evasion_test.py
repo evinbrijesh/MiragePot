@@ -33,7 +33,7 @@ import statistics
 import sys
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 try:
     import paramiko
@@ -67,7 +67,9 @@ HONEYPOT_TELLS = [
 ]
 
 
-def _connect(host: str, port: int, user: str, password: str, timeout: int = 10) -> paramiko.SSHClient:
+def _connect(
+    host: str, port: int, user: str, password: str, timeout: int = 10
+) -> paramiko.SSHClient:
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     client.connect(
@@ -82,7 +84,9 @@ def _connect(host: str, port: int, user: str, password: str, timeout: int = 10) 
     return client
 
 
-def _run_command(client: paramiko.SSHClient, cmd: str, timeout: int = 30) -> Tuple[str, float]:
+def _run_command(
+    client: paramiko.SSHClient, cmd: str, timeout: int = 30
+) -> tuple[str, float]:
     """Run a command, return (output, latency_seconds)."""
     start = time.monotonic()
     stdin, stdout, stderr = client.exec_command(cmd, timeout=timeout)
@@ -92,9 +96,9 @@ def _run_command(client: paramiko.SSHClient, cmd: str, timeout: int = 30) -> Tup
     return out + err, latency
 
 
-def _open_shell_and_probe(host, port, user, password) -> Dict[str, Any]:
+def _open_shell_and_probe(host, port, user, password) -> dict[str, Any]:
     """Interactive-shell probes: prompt format, history, tab completion."""
-    result: Dict[str, Any] = {}
+    result: dict[str, Any] = {}
     try:
         client = _connect(host, port, user, password)
         transport = client.get_transport()
@@ -103,7 +107,9 @@ def _open_shell_and_probe(host, port, user, password) -> Dict[str, Any]:
         channel.invoke_shell()
         time.sleep(1.5)
         banner = channel.recv(4096).decode("utf-8", errors="replace")
-        result["prompt"] = banner.strip().splitlines()[-1][:120] if banner.strip() else ""
+        result["prompt"] = (
+            banner.strip().splitlines()[-1][:120] if banner.strip() else ""
+        )
         # history probe: run two commands, then `history`
         channel.send("cd /tmp\r")
         time.sleep(1.0)
@@ -118,9 +124,9 @@ def _open_shell_and_probe(host, port, user, password) -> Dict[str, Any]:
     return result
 
 
-def fingerprint(host: str, port: int, user: str, password: str) -> Dict[str, Any]:
+def fingerprint(host: str, port: int, user: str, password: str) -> dict[str, Any]:
     """Collect all fingerprint measurements for one target."""
-    report: Dict[str, Any] = {
+    report: dict[str, Any] = {
         "target": f"{host}:{port}",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -145,8 +151,8 @@ def fingerprint(host: str, port: int, user: str, password: str) -> Dict[str, Any
         report["auth_methods"] = f"ERROR: {exc}"
 
     # --- command battery ---
-    timings: Dict[str, float] = {}
-    outputs: Dict[str, str] = {}
+    timings: dict[str, float] = {}
+    outputs: dict[str, str] = {}
     try:
         client = _connect(host, port, user, password)
         # warmup
@@ -175,10 +181,11 @@ def fingerprint(host: str, port: int, user: str, password: str) -> Dict[str, Any
         }
 
     # --- honeypot tells in outputs ---
-    tells: Dict[str, List[str]] = {}
+    tells: dict[str, list[str]] = {}
     for name, needles in HONEYPOT_TELLS:
         hits = [
-            cmd for cmd, out in outputs.items()
+            cmd
+            for cmd, out in outputs.items()
             if any(n in out.lower() for n in needles)
         ]
         if hits:
@@ -186,7 +193,7 @@ def fingerprint(host: str, port: int, user: str, password: str) -> Dict[str, Any
     report["honeypot_tells"] = tells or "none detected"
 
     # --- realism checks ---
-    checks: Dict[str, Any] = {}
+    checks: dict[str, Any] = {}
     ls_out = outputs.get("ls -la", "")
     checks["ls_has_dotfiles"] = "total" in ls_out and ("." in ls_out)
     checks["passwd_realistic"] = outputs.get("cat /etc/passwd", "").count(":") > 20
@@ -197,13 +204,16 @@ def fingerprint(host: str, port: int, user: str, password: str) -> Dict[str, Any
     report["realism_checks"] = checks
 
     report["interactive"] = _open_shell_and_probe(host, port, user, password)
-    report["realism_checks"]["history_works"] = report["interactive"].get("history_works")
+    report["realism_checks"]["history_works"] = report["interactive"].get(
+        "history_works"
+    )
     return report
 
 
-def compare(baseline: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
+def compare(baseline: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
     """Produce a side-by-side comparison + verdict."""
-    def lat(r: Dict[str, Any]) -> Optional[float]:
+
+    def lat(r: dict[str, Any]) -> float | None:
         return (r.get("latency_ms") or {}).get("median")
 
     b, t = lat(baseline), lat(target)
@@ -215,14 +225,14 @@ def compare(baseline: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         else 0
     )
     realism_failures = [
-        k for k, v in (target.get("realism_checks") or {}).items()
-        if v is False
+        k for k, v in (target.get("realism_checks") or {}).items() if v is False
     ]
 
     verdict = "UNKNOWN"
     if tell_count == 0 and not realism_failures:
         verdict = (
-            "LIKELY-STEALTHY" if (ratio is None or ratio < 5.0)
+            "LIKELY-STEALTHY"
+            if (ratio is None or ratio < 5.0)
             else "DETECTABLE-BY-TIMING"
         )
     elif tell_count > 0:
@@ -254,10 +264,14 @@ def main() -> int:
     print(f"[*] Fingerprinting {args.host}:{args.port} ...")
     target = fingerprint(args.host, args.port, args.user, args.password)
 
-    report: Dict[str, Any] = {"target": target}
+    report: dict[str, Any] = {"target": target}
     if args.baseline_host:
-        print(f"[*] Fingerprinting baseline {args.baseline_host}:{args.baseline_port} ...")
-        baseline = fingerprint(args.baseline_host, args.baseline_port, args.user, args.password)
+        print(
+            f"[*] Fingerprinting baseline {args.baseline_host}:{args.baseline_port} ..."
+        )
+        baseline = fingerprint(
+            args.baseline_host, args.baseline_port, args.user, args.password
+        )
         report["baseline"] = baseline
         report["comparison"] = compare(baseline, target)
         print(f"[*] Verdict: {report['comparison']['verdict']}")

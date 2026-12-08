@@ -174,10 +174,7 @@ def _is_prompt_injection(command: str) -> bool:
     # P3-06: Detect mixed-script Unicode — commands that mix Latin characters
     # with Cyrillic, Greek, or other scripts to create homoglyph substitutions
     # that survive NFKC normalization (e.g., Cyrillic 'а' looks like Latin 'a').
-    if _has_mixed_script(command):
-        return True
-
-    return False
+    return bool(_has_mixed_script(command))
 
 
 def _has_mixed_script(text: str) -> bool:
@@ -442,8 +439,6 @@ def _is_valid_command_name(cmd_name: str) -> bool:
             "nope",
             "yep",
         }
-        if cmd_name.lower() in natural_language_words:
-            return False
-        return True
+        return cmd_name.lower() not in natural_language_words
 
     return False

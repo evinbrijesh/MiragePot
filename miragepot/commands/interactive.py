@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 
-from .paths import _normalize_path
 from ..system_state import SystemState, handle_top_command
+from .paths import _normalize_path
 
 
-def _handle_interactive_command(command: str, state: Dict[str, Any]) -> Optional[str]:
+def _handle_interactive_command(command: str, state: dict[str, Any]) -> str | None:
     """Handle interactive commands like vi, vim, nano, etc.
 
     Returns response string if handled, None otherwise.
@@ -46,7 +46,7 @@ def _handle_interactive_command(command: str, state: Dict[str, Any]) -> Optional
         files = state.get("files", {})
 
         if filepath not in files:
-            return f"  [ New File ]\n"
+            return "  [ New File ]\n"
         return ""
 
     if cmd in ("less", "more"):
@@ -60,6 +60,7 @@ def _handle_interactive_command(command: str, state: Dict[str, Any]) -> Optional
             return f"{cmd}: {filename}: No such file or directory\n"
         # Would show file content in pager - just return content
         from .fake_content import render_file_content
+
         return cast(str, render_file_content(files[filepath]))
 
     if cmd in ("top", "htop"):

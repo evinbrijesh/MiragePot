@@ -21,21 +21,21 @@ import os
 import streamlit as st
 
 from .utils import (
-    load_session_logs,
-    get_session_risk_level,
     format_duration,
+    get_session_risk_level,
+    load_session_logs,
 )
 from .views import (
-    render_live_sessions_panel,
-    render_filters_panel,
-    render_session_risk_summary,
-    render_session_inspector,
-    render_credentials_analytics,
-    render_session_profiles,
-    render_ssh_fingerprints,
-    render_geoip_analytics,
-    render_analytics_charts,
     render_actors,
+    render_analytics_charts,
+    render_credentials_analytics,
+    render_filters_panel,
+    render_geoip_analytics,
+    render_live_sessions_panel,
+    render_session_inspector,
+    render_session_profiles,
+    render_session_risk_summary,
+    render_ssh_fingerprints,
 )
 
 
@@ -216,31 +216,33 @@ def main() -> None:
             "Analytics Charts",
             "Actor Correlation",
         ],
-        index=[
-            "Overview",
-            "Live Sessions",
-            "Session Browser",
-            "Session Profiles",
-            "Credentials Analytics",
-            "SSH Fingerprints",
-            "Geographic Analysis",
-            "Analytics Charts",
-            "Actor Correlation",
-        ].index(st.session_state.page)
-        if hasattr(st.session_state, "page")
-        and st.session_state.page
-        in [
-            "Overview",
-            "Live Sessions",
-            "Session Browser",
-            "Session Profiles",
-            "Credentials Analytics",
-            "SSH Fingerprints",
-            "Geographic Analysis",
-            "Analytics Charts",
-            "Actor Correlation",
-        ]
-        else 0,
+        index=(
+            [
+                "Overview",
+                "Live Sessions",
+                "Session Browser",
+                "Session Profiles",
+                "Credentials Analytics",
+                "SSH Fingerprints",
+                "Geographic Analysis",
+                "Analytics Charts",
+                "Actor Correlation",
+            ].index(st.session_state.page)
+            if hasattr(st.session_state, "page")
+            and st.session_state.page
+            in [
+                "Overview",
+                "Live Sessions",
+                "Session Browser",
+                "Session Profiles",
+                "Credentials Analytics",
+                "SSH Fingerprints",
+                "Geographic Analysis",
+                "Analytics Charts",
+                "Actor Correlation",
+            ]
+            else 0
+        ),
     )
 
     # Update session state
@@ -303,7 +305,7 @@ def main() -> None:
         # Statistics
         total_sessions = len(sessions)
         total_commands = sum(len(s.get("commands", [])) for s in sessions)
-        unique_ips = len(set(s.get("attacker_ip", "") for s in sessions))
+        unique_ips = len({s.get("attacker_ip", "") for s in sessions})
         high_risk_sessions = sum(
             1 for s in sessions if get_session_risk_level(s) in ("high", "critical")
         )

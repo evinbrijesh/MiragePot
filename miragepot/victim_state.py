@@ -22,7 +22,7 @@ import random
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .commands.fake_content import (
     _generate_auth_log,
@@ -33,7 +33,7 @@ from .config import get_config
 LOGGER = logging.getLogger("miragepot.victim_state")
 
 _lock = threading.Lock()
-_state: Optional[Dict[str, Any]] = None
+_state: dict[str, Any] | None = None
 
 _MAX_HISTORY_LINES = 500
 _MAX_AUTH_LINES = 400
@@ -43,7 +43,7 @@ def _state_path() -> Path:
     return get_config().data_dir / "victim_state.json"
 
 
-def _load() -> Dict[str, Any]:
+def _load() -> dict[str, Any]:
     global _state
     if _state is not None:
         return _state
@@ -92,8 +92,8 @@ def get_auth_log() -> str:
 def record_session(
     src_ip: str,
     username: str,
-    commands: Optional[List[str]] = None,
-    duration_seconds: Optional[float] = None,
+    commands: list[str] | None = None,
+    duration_seconds: float | None = None,
 ) -> None:
     """Record a completed attacker session into victim state.
 

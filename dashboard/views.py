@@ -2,62 +2,48 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-import time
-import hashlib
-import urllib.request
-import urllib.error
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 try:
     import plotly.express as px
-    import plotly.graph_objects as go
 
     PLOTLY_AVAILABLE = True
 except ImportError:
     PLOTLY_AVAILABLE = False
 
 from .utils import (
-    LOGGER,
-    BASE_DIR,
-    LOG_DIR,
-    TAGS_FILE,
-    LIVE_SESSION_FILE,
     ATTACK_STAGES,
-    PLOTLY_AVAILABLE as _PLOTLY_AVAILABLE,
-    GEOIP_AVAILABLE,
-    load_session_logs,
-    load_session_tags,
-    save_session_tags,
-    load_live_sessions,
-    threat_color,
-    risk_badge,
-    format_duration,
-    parse_timestamp,
-    extract_ssh_client_type,
-    get_session_risk_level,
-    count_injection_attempts,
-    get_most_suspicious_command,
-    get_geo_info_via_api,
+    LOGGER,
     batch_geolocate_ips,
+    count_injection_attempts,
+    extract_ssh_client_type,
+    format_duration,
+    get_most_suspicious_command,
+    get_session_risk_level,
+    load_live_sessions,
+    load_session_tags,
+    parse_timestamp,
+    risk_badge,
+    save_session_tags,
+    threat_color,
 )
-
-
 
 # ============================================================================
 # Page Components
 # ============================================================================
 
 
-def render_live_sessions_panel(sessions: List[Dict[str, Any]]) -> None:
+def render_live_sessions_panel(sessions: list[dict[str, Any]]) -> None:
     """Render the live sessions streaming panel."""
     st.markdown("### Live Sessions")
 
@@ -70,9 +56,12 @@ def render_live_sessions_panel(sessions: List[Dict[str, Any]]) -> None:
         for sess in sessions[:20]:
             login_time = parse_timestamp(sess.get("login_time", ""))
             logout_time = sess.get("logout_time")
-            if login_time and not logout_time:
-                active.append(sess)
-            elif login_time and login_time > recent_cutoff:
+            if (
+                login_time
+                and not logout_time
+                or login_time
+                and login_time > recent_cutoff
+            ):
                 active.append(sess)
 
         live_sessions = active[:5]
@@ -192,7 +181,7 @@ def render_live_sessions_panel(sessions: List[Dict[str, Any]]) -> None:
         st.info("No active sessions. Waiting for attackers...")
 
 
-def render_filters_panel(sessions: List[Dict[str, Any]]) -> Tuple[List[Dict], Dict]:
+def render_filters_panel(sessions: list[dict[str, Any]]) -> tuple[list[dict], dict]:
     """Render filtering and search controls, return filtered sessions."""
     st.markdown("### Filters & Search")
 
@@ -201,7 +190,7 @@ def render_filters_panel(sessions: List[Dict[str, Any]]) -> Tuple[List[Dict], Di
 
         with col1:
             # IP filter
-            all_ips = sorted(set(s.get("attacker_ip", "") for s in sessions))
+            all_ips = sorted({s.get("attacker_ip", "") for s in sessions})
             ip_filter = st.multiselect("Attacker IP", options=all_ips, default=[])
 
             # Risk level filter
@@ -335,7 +324,7 @@ def render_filters_panel(sessions: List[Dict[str, Any]]) -> Tuple[List[Dict], Di
     return filtered, filters_applied
 
 
-def render_ttp_timeline(session: Dict[str, Any]) -> None:
+def render_ttp_timeline(session: dict[str, Any]) -> None:
     """Render TTP/Attack stage visualization for a session with timeline."""
     st.markdown("### Attack Stage Analysis")
 
@@ -451,7 +440,7 @@ def render_ttp_timeline(session: Dict[str, Any]) -> None:
             st.metric("Credential Commands", ttp_summary.get("credential_commands", 0))
 
 
-def render_session_risk_summary(session: Dict[str, Any]) -> None:
+def render_session_risk_summary(session: dict[str, Any]) -> None:
     """Render session risk summary card."""
     st.markdown("### Session Risk Summary")
 
@@ -469,7 +458,7 @@ def render_session_risk_summary(session: Dict[str, Any]) -> None:
     # Main risk badge
     col1, col2 = st.columns([1, 3])
     with col1:
-        st.markdown(f"**Risk Level:**")
+        st.markdown("**Risk Level:**")
         st.markdown(risk_badge(risk_level), unsafe_allow_html=True)
 
     with col2:
@@ -500,7 +489,7 @@ def render_session_risk_summary(session: Dict[str, Any]) -> None:
             st.metric("Exfil Attempts", honeytokens.get("exfiltration_attempts", 0))
 
 
-def render_downloads_tab(session: Dict[str, Any]) -> None:
+def render_downloads_tab(session: dict[str, Any]) -> None:
     """Render payload/download capture section."""
     st.markdown("### Download Capture")
 
@@ -521,9 +510,11 @@ def render_downloads_tab(session: Dict[str, Any]) -> None:
                 "Timestamp": dl.get("timestamp", "")[:19],
                 "Tool": dl.get("tool", "unknown"),
                 "Method": dl.get("method", "GET"),
-                "URL/Source": dl.get("source", "")[:60] + "..."
-                if len(dl.get("source", "")) > 60
-                else dl.get("source", ""),
+                "URL/Source": (
+                    dl.get("source", "")[:60] + "..."
+                    if len(dl.get("source", "")) > 60
+                    else dl.get("source", "")
+                ),
                 "Destination": dl.get("destination", "N/A") or "N/A",
                 "URL Hash": url_hash,
             }
@@ -541,7 +532,7 @@ def render_downloads_tab(session: Dict[str, Any]) -> None:
             st.json(dl)
 
 
-def render_credentials_analytics(sessions: List[Dict[str, Any]]) -> None:
+def render_credentials_analytics(sessions: list[dict[str, Any]]) -> None:
     """Render credentials analytics page."""
     st.markdown("### Credentials Analytics")
 
@@ -622,7 +613,7 @@ def render_credentials_analytics(sessions: List[Dict[str, Any]]) -> None:
         st.dataframe(df_ips, use_container_width=True)
 
 
-def render_ssh_fingerprints(sessions: List[Dict[str, Any]]) -> None:
+def render_ssh_fingerprints(sessions: list[dict[str, Any]]) -> None:
     """Render SSH fingerprint insights page."""
     st.markdown("### SSH Fingerprint Insights")
 
@@ -689,7 +680,7 @@ def render_ssh_fingerprints(sessions: List[Dict[str, Any]]) -> None:
         st.dataframe(df_ciphers, use_container_width=True)
 
 
-def render_geoip_analytics(sessions: List[Dict[str, Any]]) -> None:
+def render_geoip_analytics(sessions: list[dict[str, Any]]) -> None:
     """Render GeoIP mapping and analytics using free IP-API service."""
     st.markdown("### Geographic Analysis")
 
@@ -699,12 +690,12 @@ def render_geoip_analytics(sessions: List[Dict[str, Any]]) -> None:
 
     # Collect unique IPs
     unique_ips = list(
-        set(
+        {
             sess.get("attacker_ip", "")
             for sess in sessions
             if sess.get("attacker_ip")
             and sess.get("attacker_ip") not in ("127.0.0.1", "::1", "localhost")
-        )
+        }
     )
 
     if not unique_ips:
@@ -789,7 +780,7 @@ def render_geoip_analytics(sessions: List[Dict[str, Any]]) -> None:
                 title="Attacker Locations",
                 projection="natural earth",
             )
-            fig.update_layout(geo=dict(showland=True, showocean=True))
+            fig.update_layout(geo={"showland": True, "showocean": True})
             st.plotly_chart(fig, use_container_width=True)
         else:
             # Fallback to Streamlit's built-in map
@@ -806,7 +797,7 @@ def render_geoip_analytics(sessions: List[Dict[str, Any]]) -> None:
     )
 
 
-def render_analytics_charts(sessions: List[Dict[str, Any]]) -> None:
+def render_analytics_charts(sessions: list[dict[str, Any]]) -> None:
     """Render analytics charts page."""
     st.markdown("### Analytics & Charts")
 
@@ -916,7 +907,7 @@ def render_analytics_charts(sessions: List[Dict[str, Any]]) -> None:
         st.plotly_chart(fig, use_container_width=True)
 
 
-def render_session_inspector(session: Dict[str, Any], all_sessions: List[Dict]) -> None:
+def render_session_inspector(session: dict[str, Any], all_sessions: list[dict]) -> None:
     """Render detailed session inspection view."""
     session_id = session.get("session_id", "unknown")
 
@@ -1081,7 +1072,7 @@ def render_session_profiles() -> None:
         - **Filesystem Tier**: Commands handled by built-in filesystem (cd, ls, cat, etc.)
         - **Cache Tier**: Commands with pre-cached responses (common utilities)
         - **LLM Tier**: Novel commands requiring AI generation
-        
+
         **Skill Levels:**
         - **Script Kiddie**: Random commands, high LLM usage, low sophistication
         - **Intermediate**: Mixed tactics, some reconnaissance, knows where to look
@@ -1155,13 +1146,10 @@ def render_session_profiles() -> None:
         # Color-code by skill level
         if skill_level == "Advanced":
             skill_color = "🔴"
-            card_color = "#ff4444"
         elif skill_level == "Intermediate":
             skill_color = "🟡"
-            card_color = "#ffaa00"
         else:  # Script Kiddie
             skill_color = "🟢"
-            card_color = "#44ff44"
 
         # Create expandable card
         with st.expander(
@@ -1284,12 +1272,18 @@ def render_actors() -> None:
     # Summary metrics
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Actors", len(actors))
-    c2.metric("Repeat actors (2+ sessions)", sum(1 for a in actors if a["session_count"] > 1))
+    c2.metric(
+        "Repeat actors (2+ sessions)", sum(1 for a in actors if a["session_count"] > 1)
+    )
     c3.metric("Unique IPs", len({ip for a in actors for ip in a["ips"]}))
     c4.metric("Max threat seen", max(a["max_threat_score"] for a in actors))
 
     for actor in actors:
-        risk = "🔴" if actor["max_threat_score"] >= 80 else ("🟡" if actor["max_threat_score"] >= 40 else "🟢")
+        risk = (
+            "🔴"
+            if actor["max_threat_score"] >= 80
+            else ("🟡" if actor["max_threat_score"] >= 40 else "🟢")
+        )
         with st.expander(
             f"{risk} {actor['actor_id']} — {actor['session_count']} session(s), "
             f"{actor['total_commands']} commands, last seen {str(actor['last_seen'])[:19]}"
@@ -1302,7 +1296,9 @@ def render_actors() -> None:
                 st.markdown("**Client versions**")
                 for cv in actor.get("client_versions", []):
                     st.text(cv)
-                st.markdown(f"**Risk levels:** {', '.join(actor.get('risk_levels', [])) or 'n/a'}")
+                st.markdown(
+                    f"**Risk levels:** {', '.join(actor.get('risk_levels', [])) or 'n/a'}"
+                )
             with col2:
                 st.markdown("**Credentials seen**")
                 for cred in actor.get("credentials_seen", [])[:10]:

@@ -20,7 +20,7 @@ import json
 import logging
 import socket
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any
 
 from .config import get_config
 from .session_export import SessionData
@@ -60,7 +60,7 @@ def _risk_level(session: SessionData) -> str:
     return "unknown"
 
 
-def _session_summary_fields(session: SessionData) -> Dict[str, str]:
+def _session_summary_fields(session: SessionData) -> dict[str, str]:
     """Build CEF extension fields describing a session."""
     ttp = session.ttp_summary or {}
     honey = session.honeytokens_summary or {}
@@ -68,32 +68,22 @@ def _session_summary_fields(session: SessionData) -> Dict[str, str]:
     fingerprint = session.ssh_fingerprint or {}
     enrichment = session.enrichment or {}
 
-    fields: Dict[str, str] = {
+    fields: dict[str, str] = {
         "src": session.attacker_ip,
         "spt": str(session.attacker_port),
         "deviceCustomString_sessionId": session.session_id,
         "deviceCustomString_riskLevel": _risk_level(session),
-        "deviceCustomString_attackStage": str(
-            ttp.get("current_stage", "")
-        ),
+        "deviceCustomString_attackStage": str(ttp.get("current_stage", "")),
         "deviceCustomString_commandCount": str(len(session.commands)),
-        "deviceCustomString_durationSeconds": str(
-            session.duration_seconds or 0
-        ),
+        "deviceCustomString_durationSeconds": str(session.duration_seconds or 0),
         "deviceCustomString_honeytokensAccessed": str(
             honey.get("unique_tokens_accessed", 0)
         ),
-        "deviceCustomString_exfilAttempts": str(
-            honey.get("exfiltration_attempts", 0)
-        ),
-        "deviceCustomString_downloadAttempts": str(
-            len(session.download_attempts)
-        ),
+        "deviceCustomString_exfilAttempts": str(honey.get("exfiltration_attempts", 0)),
+        "deviceCustomString_downloadAttempts": str(len(session.download_attempts)),
         "deviceCustomString_username": str(auth.get("successful_username", "")),
         "deviceCustomString_authAttempts": str(auth.get("auth_attempts", 0)),
-        "deviceCustomString_sshClient": str(
-            fingerprint.get("client_version", "")
-        ),
+        "deviceCustomString_sshClient": str(fingerprint.get("client_version", "")),
     }
     # Enrichment fields (country, ASN, reputation) when available
     if enrichment:
@@ -108,25 +98,23 @@ def _cef_line(
     signature: str,
     name: str,
     severity: int,
-    fields: Dict[str, str],
+    fields: dict[str, str],
 ) -> str:
     """Assemble a single CEF record."""
-    ext = " ".join(
-        f"{k}={_cef_escape(v)}" for k, v in fields.items() if v != ""
-    )
+    ext = " ".join(f"{k}={_cef_escape(v)}" for k, v in fields.items() if v != "")
     return (
         f"CEF:0|{_VENDOR}|{_PRODUCT}|{_PRODUCT_VERSION}|"
         f"{signature}|{name}|{severity}|{ext}"
     )
 
 
-def session_to_cef(session: SessionData, include_commands: bool = True) -> List[str]:
+def session_to_cef(session: SessionData, include_commands: bool = True) -> list[str]:
     """Convert a session into CEF log lines.
 
     Emits one ``session_end`` summary event, plus one ``command`` event
     per command whose threat score meets ``min_threat_score`` (default 40).
     """
-    lines: List[str] = []
+    lines: list[str] = []
     risk = _risk_level(session)
     severity = _RISK_TO_SEVERITY.get(risk, 5)
     hostname = get_config().honeypot.hostname
@@ -168,9 +156,9 @@ def session_to_cef(session: SessionData, include_commands: bool = True) -> List[
     return lines
 
 
-def session_to_json_events(session: SessionData) -> List[str]:
+def session_to_json_events(session: SessionData) -> list[str]:
     """Convert a session into JSON-lines events (one per line)."""
-    events: List[str] = []
+    events: list[str] = []
     base = {
         "product": _PRODUCT,
         "version": _PRODUCT_VERSION,
@@ -205,7 +193,7 @@ def session_to_json_events(session: SessionData) -> List[str]:
     return events
 
 
-def session_to_syslog(session: SessionData, fmt: str = "cef") -> List[str]:
+def session_to_syslog(session: SessionData, fmt: str = "cef") -> list[str]:
     """Wrap CEF or JSON events in syslog PRI/header format (RFC 3164-ish)."""
     if fmt == "json":
         payloads = session_to_json_events(session)
@@ -219,7 +207,7 @@ def session_to_syslog(session: SessionData, fmt: str = "cef") -> List[str]:
     return [f"<{pri}>{ts} {hostname} miragepot: {p}" for p in payloads]
 
 
-def ship_syslog(lines: List[str], host: str, port: int, proto: str = "udp") -> int:
+def ship_syslog(lines: list[str], host: str, port: int, proto: str = "udp") -> int:
     """Send syslog lines over UDP (default) or TCP. Returns lines sent."""
     if not host or not lines:
         return 0

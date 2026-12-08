@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Any, cast
 
 from .config import get_config
 
@@ -28,7 +28,7 @@ class ValidationResult:
 
     is_valid: bool
     response: str  # The validated/corrected response
-    issues: List[str]  # List of issues found
+    issues: list[str]  # List of issues found
     was_modified: bool  # Whether the response was modified
 
 
@@ -222,8 +222,8 @@ VALID_GROUPS = {
 def validate_response(
     response: str,
     command: str,
-    session_state: Dict[str, Any],
-    system_prompt: Optional[str] = None,
+    session_state: dict[str, Any],
+    system_prompt: str | None = None,
 ) -> ValidationResult:
     """Validate and potentially correct an LLM response.
 
@@ -237,7 +237,7 @@ def validate_response(
     Returns:
         ValidationResult with validation status and corrected response
     """
-    issues: List[str] = []
+    issues: list[str] = []
     modified = False
 
     if not response:
@@ -356,7 +356,7 @@ def validate_response(
     )
 
 
-def _remove_markdown_artifacts(response: str) -> Tuple[str, bool]:
+def _remove_markdown_artifacts(response: str) -> tuple[str, bool]:
     """Remove markdown formatting from response."""
     modified = False
     original = response
@@ -393,8 +393,8 @@ def _remove_markdown_artifacts(response: str) -> Tuple[str, bool]:
 def _check_filesystem_consistency(
     response: str,
     command: str,
-    session_state: Dict[str, Any],
-) -> List[str]:
+    session_state: dict[str, Any],
+) -> list[str]:
     """Check if response is consistent with the fake filesystem."""
     issues = []
 
@@ -436,13 +436,10 @@ def _is_known_system_path(path: str) -> bool:
         "/etc/init.d",
         "/etc/systemd",
     ]
-    for prefix in known_prefixes:
-        if path.startswith(prefix):
-            return True
-    return False
+    return any(path.startswith(prefix) for prefix in known_prefixes)
 
 
-def _check_user_consistency(response: str) -> List[str]:
+def _check_user_consistency(response: str) -> list[str]:
     """Check if response references only valid users."""
     issues = []
 
@@ -460,7 +457,7 @@ def _check_user_consistency(response: str) -> List[str]:
     return issues
 
 
-def _generate_safe_fallback(command: str, session_state: Dict[str, Any]) -> str:
+def _generate_safe_fallback(command: str, session_state: dict[str, Any]) -> str:
     """Generate a safe fallback response when LLM output is rejected."""
     cmd_parts = command.split()
     base_cmd = cmd_parts[0] if cmd_parts else command

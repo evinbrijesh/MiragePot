@@ -21,11 +21,11 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 
-from .response_validator import validate_response, sanitize_for_terminal
-from .metrics import get_metrics_collector
 from .config import get_config
+from .metrics import get_metrics_collector
+from .response_validator import sanitize_for_terminal, validate_response
 
 try:
     import ollama
@@ -53,9 +53,11 @@ _FAST_MODEL_SIMPLE_RE = re.compile(
     r"file|which|whereis|wc|sort|uniq|grep|find|locate|md5sum|sha256sum|"
     r"uptime|who|groups|tty|clear|banner|cal|finger)\b"
 )
-_COMPLEX_RE = re.compile(r"[|;&`$]|\$\(|>>|2>|\b(sudo|su|chmod|chown|useradd|"
-                         r"passwd|iptables|ufw|systemctl|service|crontab|mount|"
-                         r"dd|mkfs|fdisk|nc|ncat|socat|ssh|scp|wget|curl)\b")
+_COMPLEX_RE = re.compile(
+    r"[|;&`$]|\$\(|>>|2>|\b(sudo|su|chmod|chown|useradd|"
+    r"passwd|iptables|ufw|systemctl|service|crontab|mount|"
+    r"dd|mkfs|fdisk|nc|ncat|socat|ssh|scp|wget|curl)\b"
+)
 
 
 def _select_model(command: str) -> str:
@@ -84,12 +86,12 @@ _ollama_lock = threading.Lock()  # H2: protect _ollama_verified/_ollama_last_che
 # Phase 3.1: In-session LLM response cache
 # Maps (command, cwd) -> response for duplicate commands within same session
 # This is cleared per-session but avoids repeated LLM calls for identical commands
-_SESSION_LLM_CACHE: Dict[tuple, str] = {}
+_SESSION_LLM_CACHE: dict[tuple, str] = {}
 _SESSION_LLM_CACHE_LOCK = threading.Lock()
 _SESSION_LLM_CACHE_MAX_SIZE = 100  # Cap cache size to prevent memory bloat
 
 
-def get_session_llm_cache_key(command: str, session_state: Dict[str, Any]) -> tuple:
+def get_session_llm_cache_key(command: str, session_state: dict[str, Any]) -> tuple:
     """Generate a cache key for in-session LLM cache."""
     return (command, session_state.get("cwd", "/root"))
 
@@ -99,9 +101,7 @@ def _normalize_for_fuzzy(command: str) -> str:
     return " ".join(command.lower().split())
 
 
-def get_cached_llm_response(
-    command: str, session_state: Dict[str, Any]
-) -> Optional[str]:
+def get_cached_llm_response(command: str, session_state: dict[str, Any]) -> str | None:
     """Get cached LLM response for command if available.
 
     Falls back to a fuzzy match: near-identical commands (ratio >=
@@ -119,7 +119,7 @@ def get_cached_llm_response(
         norm = _normalize_for_fuzzy(command)
         threshold = get_config().llm.fuzzy_cache_threshold
         best_ratio = 0.0
-        best_response: Optional[str] = None
+        best_response: str | None = None
         for (cached_cmd, cached_cwd), response in _SESSION_LLM_CACHE.items():
             if cached_cwd != cwd:
                 continue
@@ -133,7 +133,7 @@ def get_cached_llm_response(
 
 
 def cache_llm_response(
-    command: str, session_state: Dict[str, Any], response: str
+    command: str, session_state: dict[str, Any], response: str
 ) -> None:
     """Cache LLM response for command."""
     key = get_session_llm_cache_key(command, session_state)
@@ -287,7 +287,7 @@ def _sanitize_path_entry(name: str, max_len: int = 100) -> str:
     return cleaned[:max_len] if cleaned else "(empty)"
 
 
-def build_user_prompt(command: str, session_state: Dict[str, Any]) -> str:
+def build_user_prompt(command: str, session_state: dict[str, Any]) -> str:
     """Construct the user-side prompt for the LLM.
 
     We include a light summary of session state so the model can
@@ -333,7 +333,7 @@ def _generate_fallback_response(command: str) -> str:
     Responses that depend on time (date, uptime, w, last) are generated
     dynamically each call so they cannot be used as a static fingerprint.
     """
-    cmd_lower = command.lower().strip()
+    command.lower().strip()
     cmd_parts = command.split()
     base_cmd = cmd_parts[0] if cmd_parts else command
 
@@ -565,14 +565,14 @@ def _generate_fallback_response(command: str) -> str:
         # reveals the honeypot can't actually execute the command.
         # "fork: Resource temporarily unavailable" is what a real Linux
         # system returns when it's out of process slots.
-        return f"bash: fork: Resource temporarily unavailable\n"
+        return "bash: fork: Resource temporarily unavailable\n"
 
     # Unknown command
     return f"bash: {base_cmd}: command not found\n"
 
 
 def query_llm(
-    command: str, session_state: Dict[str, Any], timeout: float = 30.0
+    command: str, session_state: dict[str, Any], timeout: float = 30.0
 ) -> str:
     """Query the local LLM via Ollama and return the response text.
 
@@ -652,19 +652,16 @@ def query_llm(
                 response = future.result(timeout=llm_timeout)
             latency = time.time() - start_time
             if hasattr(response, "message"):
-                content = str(
-                    getattr(getattr(response, "message"), "content", "") or ""
-                )
+                content = str(getattr(response.message, "content", "") or "")
             else:
-                content = cast(
-                    str, response.get("message", {}).get("content", "")
-                )
+                content = cast(str, response.get("message", {}).get("content", ""))
             metrics.record_llm_request(model, "success", latency)
         except concurrent.futures.TimeoutError:
             latency = time.time() - start_time
             LOGGER.warning(
                 "LLM query timed out after %.1fs for command '%s'",
-                latency, command,
+                latency,
+                command,
             )
             metrics.record_llm_request(model, "timeout", latency)
             return "bash: command timed out\n"
@@ -686,18 +683,22 @@ def query_llm(
         LOGGER.warning(
             "LLM response failed validation for '%s' (attempt %d), retrying "
             "with primary model: %s",
-            command, attempt + 1, validation_result.issues,
+            command,
+            attempt + 1,
+            validation_result.issues,
         )
 
     if validation_result is not None and not validation_result.is_valid:
         LOGGER.warning(
             "LLM response failed validation for '%s': %s",
-            command, validation_result.issues,
+            command,
+            validation_result.issues,
         )
     if validation_result is not None and validation_result.was_modified:
         LOGGER.debug(
             "LLM response was modified for '%s': %s",
-            command, validation_result.issues,
+            command,
+            validation_result.issues,
         )
     if validation_result is not None:
         content = validation_result.response
@@ -807,8 +808,6 @@ def _clean_llm_response(content: str, command: str) -> str:
     """
     if not content:
         return content
-
-    original_content = content
 
     # Remove markdown code blocks
     if content.startswith("```"):

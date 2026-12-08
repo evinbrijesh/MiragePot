@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 from .config import get_config
 
@@ -60,7 +60,7 @@ class TTYState:
         username: Current username for prompt
     """
 
-    command_history: List[str] = field(default_factory=list)
+    command_history: list[str] = field(default_factory=list)
     history_index: int = -1
     current_buffer: str = ""
     saved_buffer: str = ""  # Buffer saved when entering history mode
@@ -124,7 +124,7 @@ def add_to_history(tty_state: TTYState, command: str) -> None:
     tty_state.saved_buffer = ""
 
 
-def handle_arrow_up(tty_state: TTYState) -> Tuple[str, str]:
+def handle_arrow_up(tty_state: TTYState) -> tuple[str, str]:
     """Handle up arrow - navigate to previous command in history.
 
     Returns:
@@ -156,7 +156,7 @@ def handle_arrow_up(tty_state: TTYState) -> Tuple[str, str]:
     return new_buffer, clear_current
 
 
-def handle_arrow_down(tty_state: TTYState) -> Tuple[str, str]:
+def handle_arrow_down(tty_state: TTYState) -> tuple[str, str]:
     """Handle down arrow - navigate to next command in history.
 
     Returns:
@@ -182,7 +182,7 @@ def handle_arrow_down(tty_state: TTYState) -> Tuple[str, str]:
     return new_buffer, clear_current
 
 
-def get_tab_completions(partial: str, session_state: Dict[str, Any]) -> List[str]:
+def get_tab_completions(partial: str, session_state: dict[str, Any]) -> list[str]:
     """Get possible completions for partial input.
 
     Args:
@@ -239,7 +239,7 @@ def get_tab_completions(partial: str, session_state: Dict[str, Any]) -> List[str
                     if rel.startswith(prefix):
                         completions.append(rel + "/")
 
-        for f in files.keys():
+        for f in files:
             if f.startswith(base_path.rstrip("/") + "/"):
                 rel = f[len(base_path.rstrip("/")) + 1 :]
                 if "/" not in rel:
@@ -251,8 +251,8 @@ def get_tab_completions(partial: str, session_state: Dict[str, Any]) -> List[str
 
 def handle_tab_completion(
     tty_state: TTYState,
-    session_state: Dict[str, Any],
-) -> Tuple[str, str]:
+    session_state: dict[str, Any],
+) -> tuple[str, str]:
     """Handle TAB key for completion.
 
     Args:
@@ -326,7 +326,7 @@ def handle_tab_completion(
     return tty_state.current_buffer, output
 
 
-def handle_ctrl_c(tty_state: TTYState) -> Tuple[str, str]:
+def handle_ctrl_c(tty_state: TTYState) -> tuple[str, str]:
     """Handle Ctrl+C - cancel current input.
 
     Returns:
@@ -371,7 +371,7 @@ class TTYHandler:
 
     def __init__(
         self,
-        session_state: Dict[str, Any],
+        session_state: dict[str, Any],
         hostname: str = "miragepot",
         username: str = "root",
     ):
@@ -397,7 +397,7 @@ class TTYHandler:
         cwd = self.session_state.get("cwd", "/root")
         return generate_prompt(self.tty_state, cwd)
 
-    def process_byte(self, byte: int) -> Tuple[Optional[str], str, bool]:
+    def process_byte(self, byte: int) -> tuple[str | None, str, bool]:
         """Process a single input byte.
 
         Args:
@@ -570,7 +570,7 @@ class TTYHandler:
             output = c + tail + ANSI_CURSOR_BACK * len(tail)
             return None, output, False
 
-    def _handle_escape_byte(self, c: str) -> Tuple[Optional[str], str, bool]:
+    def _handle_escape_byte(self, c: str) -> tuple[str | None, str, bool]:
         """Handle a byte during escape sequence parsing.
 
         Returns:

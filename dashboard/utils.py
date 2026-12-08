@@ -4,29 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import time
 import re
-import hashlib
-import urllib.request
 import urllib.error
-from collections import Counter, defaultdict
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from dataclasses import dataclass
+from typing import Any
 
 import streamlit as st
-import pandas as pd
-
-# Optional imports for enhanced features
-try:
-    import plotly.express as px
-    import plotly.graph_objects as go
-
-    PLOTLY_AVAILABLE = True
-except ImportError:
-    PLOTLY_AVAILABLE = False
 
 # GeoIP is now handled via free IP-API (no geoip2 dependency needed)
 GEOIP_AVAILABLE = True  # Always available via IP-API fallback
@@ -59,12 +44,12 @@ ATTACK_STAGES = [
 
 
 @st.cache_data(ttl=30)
-def load_session_logs() -> List[Dict[str, Any]]:
+def load_session_logs() -> list[dict[str, Any]]:
     """Load all session logs from disk.
 
     Phase 3.3: Cached with 30s TTL to avoid repeated disk reads during dashboard use.
     """
-    sessions: List[Dict[str, Any]] = []
+    sessions: list[dict[str, Any]] = []
     if not LOG_DIR.exists():
         return sessions
     for path in sorted(LOG_DIR.glob("session_*.json"), reverse=True):
@@ -78,7 +63,7 @@ def load_session_logs() -> List[Dict[str, Any]]:
 
 
 @st.cache_data(ttl=60)
-def load_session_tags() -> Dict[str, List[str]]:
+def load_session_tags() -> dict[str, list[str]]:
     """Load session tags from file.
 
     Phase 3.3: Cached with 60s TTL since tags change less frequently than sessions.
@@ -91,7 +76,7 @@ def load_session_tags() -> Dict[str, List[str]]:
     return {}
 
 
-def save_session_tags(tags: Dict[str, List[str]]) -> None:
+def save_session_tags(tags: dict[str, list[str]]) -> None:
     """Save session tags to file.
 
     Phase 3.3: Also clears the load_session_tags cache after saving.
@@ -103,7 +88,7 @@ def save_session_tags(tags: Dict[str, List[str]]) -> None:
 
 
 @st.cache_data(ttl=10)
-def load_live_sessions() -> List[Dict[str, Any]]:
+def load_live_sessions() -> list[dict[str, Any]]:
     """Load active/live session data if available.
 
     Phase 3.3: Cached with 10s TTL since live data changes frequently.
@@ -162,7 +147,7 @@ def risk_badge(risk_level: str) -> str:
     return f'<span style="background-color:{color};color:white;padding:4px 12px;border-radius:4px;font-weight:bold;">{risk_level.upper()}</span>'
 
 
-def format_duration(seconds: Optional[float]) -> str:
+def format_duration(seconds: float | None) -> str:
     """Format duration in human-readable form."""
     if seconds is None:
         return "N/A"
@@ -177,7 +162,7 @@ def format_duration(seconds: Optional[float]) -> str:
     return f"{hours}h {mins}m"
 
 
-def parse_timestamp(ts: str) -> Optional[datetime]:
+def parse_timestamp(ts: str) -> datetime | None:
     """Parse ISO timestamp string, always returning a UTC-aware datetime.
 
     All returned datetimes are timezone-aware (UTC) so they can be safely
@@ -217,7 +202,7 @@ def extract_ssh_client_type(version: str) -> str:
     return "Other"
 
 
-def get_session_risk_level(session: Dict[str, Any]) -> str:
+def get_session_risk_level(session: dict[str, Any]) -> str:
     """Get risk level from session data."""
     ttp_summary = session.get("ttp_summary", {})
     if ttp_summary:
@@ -240,7 +225,7 @@ def get_session_risk_level(session: Dict[str, Any]) -> str:
     return "low"
 
 
-def count_injection_attempts(session: Dict[str, Any]) -> int:
+def count_injection_attempts(session: dict[str, Any]) -> int:
     """Count prompt injection attempts in session."""
     count = 0
     injection_patterns = [
@@ -261,7 +246,7 @@ def count_injection_attempts(session: Dict[str, Any]) -> int:
     return count
 
 
-def get_most_suspicious_command(session: Dict[str, Any]) -> Optional[str]:
+def get_most_suspicious_command(session: dict[str, Any]) -> str | None:
     """Get the most suspicious command from session."""
     commands = session.get("commands", [])
     if not commands:
@@ -283,10 +268,10 @@ def get_most_suspicious_command(session: Dict[str, Any]) -> Optional[str]:
 # ============================================================================
 
 # Cache for IP geolocation results (persists across reruns)
-_geo_cache: Dict[str, Dict[str, Any]] = {}
+_geo_cache: dict[str, dict[str, Any]] = {}
 
 
-def get_geo_info_via_api(ip: str) -> Dict[str, Any]:
+def get_geo_info_via_api(ip: str) -> dict[str, Any]:
     """Get geographic info for IP using free ip-api.com service.
 
     Rate limited to 45 requests/minute on free tier, but we cache results.
@@ -343,7 +328,7 @@ def get_geo_info_via_api(ip: str) -> Dict[str, Any]:
 
 
 @st.cache_data(ttl=3600)  # Cache for 1 hour
-def batch_geolocate_ips(ips: Tuple[str, ...]) -> Dict[str, Dict[str, Any]]:
+def batch_geolocate_ips(ips: tuple[str, ...]) -> dict[str, dict[str, Any]]:
     """Batch geolocate multiple IPs with caching.
 
     Uses ip-api.com batch endpoint for efficiency (max 100 IPs per request).
@@ -410,4 +395,3 @@ def batch_geolocate_ips(ips: Tuple[str, ...]) -> Dict[str, Dict[str, Any]]:
                 }
 
     return results
-

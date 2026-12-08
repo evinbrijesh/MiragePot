@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple, cast
+from typing import Any, cast
 
-from .paths import _normalize_path
 from ..filesystem import FileMetadata, create_default_metadata
 from .fake_content import binary_file_size, render_file_content
+from .paths import _normalize_path
 
 
 def _cmd_matches(stripped: str, name: str) -> bool:
@@ -22,7 +22,7 @@ def _cmd_matches(stripped: str, name: str) -> bool:
     return stripped.startswith(name + " ")
 
 
-def _handle_cd(args: str, state: Dict[str, Any]) -> str:
+def _handle_cd(args: str, state: dict[str, Any]) -> str:
     cwd = state.get("cwd", "/root")
     target = args.strip() or "/root"
 
@@ -39,11 +39,11 @@ def _handle_cd(args: str, state: Dict[str, Any]) -> str:
     return ""
 
 
-def _handle_pwd(state: Dict[str, Any]) -> str:
+def _handle_pwd(state: dict[str, Any]) -> str:
     return cast(str, state.get("cwd", "/root")) + "\n"
 
 
-def _handle_mkdir(args: str, state: Dict[str, Any]) -> str:
+def _handle_mkdir(args: str, state: dict[str, Any]) -> str:
     cwd = state.get("cwd", "/root")
     directories = state.get("directories", set())
 
@@ -64,9 +64,9 @@ def _handle_mkdir(args: str, state: Dict[str, Any]) -> str:
     return ""
 
 
-def _handle_touch(args: str, state: Dict[str, Any]) -> str:
+def _handle_touch(args: str, state: dict[str, Any]) -> str:
     cwd = state.get("cwd", "/root")
-    files: Dict[str, str] = state.get("files", {})
+    files: dict[str, str] = state.get("files", {})
 
     parts = [p for p in args.split() if p]
     if not parts:
@@ -81,12 +81,12 @@ def _handle_touch(args: str, state: Dict[str, Any]) -> str:
     return ""
 
 
-def _handle_ls(args: str, state: Dict[str, Any]) -> str:
+def _handle_ls(args: str, state: dict[str, Any]) -> str:
     """Handle ls command with basic flag support (-l, -a, -la, -al, etc.)."""
     cwd = state.get("cwd", "/root")
     directories = state.get("directories", set())
-    files: Dict[str, str] = state.get("files", {})
-    file_metadata: Dict[str, FileMetadata] = state.get("file_metadata", {})
+    files: dict[str, str] = state.get("files", {})
+    file_metadata: dict[str, FileMetadata] = state.get("file_metadata", {})
 
     # Parse flags and target paths
     parts = args.strip().split()
@@ -142,7 +142,7 @@ def _handle_ls(args: str, state: Dict[str, Any]) -> str:
                 if "/" not in rel and rel:
                     children.append((rel, "d", d))  # directory
 
-        for fpath in files.keys():
+        for fpath in files:
             if fpath.startswith(prefix):
                 rel = fpath[len(prefix) :]
                 if "/" not in rel and rel:
@@ -206,9 +206,9 @@ def _handle_ls(args: str, state: Dict[str, Any]) -> str:
     return "\n".join(output_sections) + "\n"
 
 
-def _handle_cat(args: str, state: Dict[str, Any]) -> str:
+def _handle_cat(args: str, state: dict[str, Any]) -> str:
     cwd = state.get("cwd", "/root")
-    files: Dict[str, str] = state.get("files", {})
+    files: dict[str, str] = state.get("files", {})
 
     parts = [p for p in args.split() if p]
     if not parts:
@@ -225,14 +225,14 @@ def _handle_cat(args: str, state: Dict[str, Any]) -> str:
     return "\n".join(output_parts) + ("\n" if output_parts else "")
 
 
-def _handle_rm(args: str, state: Dict[str, Any]) -> str:
+def _handle_rm(args: str, state: dict[str, Any]) -> str:
     """Simulate a very simple rm for files and empty directories.
 
     Only affects the in-memory fake filesystem; never touches real disk.
     """
     cwd = state.get("cwd", "/root")
     directories = state.get("directories", set())
-    files: Dict[str, str] = state.get("files", {})
+    files: dict[str, str] = state.get("files", {})
 
     parts = [p for p in args.split() if p]
     if not parts:
@@ -264,11 +264,9 @@ def _handle_rm(args: str, state: Dict[str, Any]) -> str:
             # If directory has children, mimic "Directory not empty" unless -r/-rf
             prefix = path + "/" if path != "/" else "/"
             child_dirs = [d for d in directories if d.startswith(prefix) and d != path]
-            child_files = [fp for fp in files.keys() if fp.startswith(prefix)]
+            child_files = [fp for fp in files if fp.startswith(prefix)]
             has_children = bool(child_dirs or child_files)
-            if not recursive and has_children:
-                output_lines.append(f"rm: cannot remove '{name}': Is a directory")
-            elif not recursive and not has_children:
+            if not recursive and has_children or not recursive and not has_children:
                 output_lines.append(f"rm: cannot remove '{name}': Is a directory")
             else:
                 # Recursive removal
@@ -277,7 +275,8 @@ def _handle_rm(args: str, state: Dict[str, Any]) -> str:
                 for fp in child_files:
                     del files[fp]
                 directories.discard(path)
-        else:
+        elif not force:
+            # rm -f suppresses the "No such file" error like real rm
             output_lines.append(
                 f"rm: cannot remove '{name}': No such file or directory"
             )
@@ -294,8 +293,8 @@ def _handle_rm(args: str, state: Dict[str, Any]) -> str:
 
 
 def _handle_echo_redirection(
-    full_command: str, state: Dict[str, Any]
-) -> Tuple[bool, str]:
+    full_command: str, state: dict[str, Any]
+) -> tuple[bool, str]:
     """Handle very simple forms of: echo TEXT > file and echo TEXT >> file.
 
     We do NOT implement full shell parsing; this is intentionally basic and
@@ -331,7 +330,7 @@ def _handle_echo_redirection(
         text_part = text_part[1:-1]
 
     cwd = state.get("cwd", "/root")
-    files: Dict[str, str] = state.get("files", {})
+    files: dict[str, str] = state.get("files", {})
 
     target_path = _normalize_path(cwd, after)
 
@@ -346,7 +345,7 @@ def _handle_echo_redirection(
     return True, text_part + "\n"
 
 
-def _handle_echo(stripped: str, state: Dict[str, Any]) -> str:
+def _handle_echo(stripped: str, state: dict[str, Any]) -> str:
     """Handle echo command with env var expansion."""
     # Delegate redirection forms first
     handled_redir, out_redir = _handle_echo_redirection(stripped, state)
@@ -372,9 +371,8 @@ def _handle_echo(stripped: str, state: Dict[str, Any]) -> str:
     return text + "\n"
 
 
-def _handle_history(stripped: str, state: Dict[str, Any]) -> str:
+def _handle_history(stripped: str, state: dict[str, Any]) -> str:
     """Handle history command."""
-    from ..tty_handler import TTYState as _TTYState  # avoid circular at module level
 
     tty_st = state.get("tty_state")
     if tty_st is not None and hasattr(tty_st, "command_history"):

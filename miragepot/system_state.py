@@ -17,7 +17,7 @@ import random
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .config import get_config
 
@@ -54,8 +54,8 @@ class FakeConnection:
     remote_addr: str
     remote_port: int
     state: str  # LISTEN, ESTABLISHED, TIME_WAIT, etc.
-    pid: Optional[int] = None
-    program: Optional[str] = None
+    pid: int | None = None
+    program: str | None = None
 
 
 @dataclass
@@ -72,10 +72,10 @@ class SystemState:
     )
 
     # Process list
-    processes: List[FakeProcess] = field(default_factory=list)
+    processes: list[FakeProcess] = field(default_factory=list)
 
     # Network connections
-    connections: List[FakeConnection] = field(default_factory=list)
+    connections: list[FakeConnection] = field(default_factory=list)
 
     # Memory stats (in MB)
     mem_total: int = 3934
@@ -88,7 +88,7 @@ class SystemState:
 
     # CPU info
     cpu_count: int = 2
-    load_avg: Tuple[float, float, float] = (0.08, 0.12, 0.10)
+    load_avg: tuple[float, float, float] = (0.08, 0.12, 0.10)
 
     # Session info
     session_user: str = "root"
@@ -102,7 +102,7 @@ class SystemState:
         if not self.connections:
             self.connections = self._create_default_connections()
 
-    def _create_default_processes(self) -> List[FakeProcess]:
+    def _create_default_processes(self) -> list[FakeProcess]:
         """Create a realistic set of default processes."""
         now = datetime.now()
         boot = datetime.fromtimestamp(self.boot_time)
@@ -261,7 +261,7 @@ class SystemState:
 
         return processes
 
-    def _create_default_connections(self) -> List[FakeConnection]:
+    def _create_default_connections(self) -> list[FakeConnection]:
         """Create a realistic set of default network connections."""
         return [
             # SSH server listening
@@ -577,7 +577,6 @@ def format_ss(sys_state: SystemState, flags: str = "") -> str:
     show_tcp = "t" in flags
     show_udp = "u" in flags
     show_pid = "p" in flags
-    numeric = "n" in flags
 
     lines = [
         "Netid  State   Recv-Q  Send-Q   Local Address:Port     Peer Address:Port  Process"
@@ -600,16 +599,12 @@ def format_ss(sys_state: SystemState, flags: str = "") -> str:
             continue
 
         # Format addresses
-        if c.local_addr == "0.0.0.0":
-            local = f"*:{c.local_port}"
-        elif c.local_addr == "::":
+        if c.local_addr == "0.0.0.0" or c.local_addr == "::":
             local = f"*:{c.local_port}"
         else:
             local = f"{c.local_addr}:{c.local_port}"
 
-        if c.remote_addr == "0.0.0.0" or c.remote_port == 0:
-            peer = "*:*"
-        elif c.remote_addr == "::":
+        if c.remote_addr == "0.0.0.0" or c.remote_port == 0 or c.remote_addr == "::":
             peer = "*:*"
         else:
             peer = f"{c.remote_addr}:{c.remote_port}"
@@ -756,7 +751,7 @@ def handle_who_command(sys_state: SystemState) -> str:
     return format_who(sys_state)
 
 
-def handle_id_command(args: str = "", state: Optional[Dict[str, Any]] = None) -> str:
+def handle_id_command(args: str = "", state: dict[str, Any] | None = None) -> str:
     """Handle id command."""
     session_user = state.get("username", "root") if state else "root"
     username = args.strip() if args.strip() else session_user
@@ -773,10 +768,10 @@ def handle_uname_command(args: str = "") -> str:
     return format_uname(args.strip())
 
 
-def handle_whoami_command(state: Optional[Dict[str, Any]] = None) -> str:
+def handle_whoami_command(state: dict[str, Any] | None = None) -> str:
     """Handle whoami command — returns the username the attacker logged in with."""
     if state:
-        return state.get("username", "root") + "\n"
+        return str(state.get("username", "root")) + "\n"
     return "root\n"
 
 

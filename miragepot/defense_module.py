@@ -13,7 +13,6 @@ from __future__ import annotations
 import random
 import time
 
-
 # Simple keyword-based scoring. In a real system, this might be
 # data-driven or configurable via external rules.
 THREAT_KEYWORDS = {
