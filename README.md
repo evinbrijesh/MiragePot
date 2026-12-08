@@ -253,9 +253,17 @@ miragepot --dashboard
 # Debug mode
 miragepot --log-level DEBUG
 
+# Threat-intel commands
+miragepot sessions export <id> -f cef        # SIEM formats: cef|syslog|json-events
+miragepot actors list                        # cluster sessions into attacker actors
+miragepot ioc export -f misp -o iocs.json    # MISP/CSV indicators of compromise
+
 # Show help
 miragepot --help
 ```
+
+The dashboard includes an **Actor Correlation** page showing clustered
+attackers across sessions.
 
 ## Documentation
 
