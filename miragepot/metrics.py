@@ -517,7 +517,7 @@ class MetricsCollector:
             Metrics in Prometheus exposition format
         """
         self.update_uptime()
-        return generate_latest(REGISTRY)
+        return bytes(generate_latest(REGISTRY))
 
     def get_content_type(self) -> str:
         """Get the content type for metrics response.
@@ -525,7 +525,7 @@ class MetricsCollector:
         Returns:
             MIME type for Prometheus metrics
         """
-        return CONTENT_TYPE_LATEST
+        return str(CONTENT_TYPE_LATEST)
 
 
 # =============================================================================
