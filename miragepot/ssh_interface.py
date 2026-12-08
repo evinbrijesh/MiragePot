@@ -121,7 +121,9 @@ def _generate_ed25519_key() -> bytes:
     )
 
     priv = Ed25519PrivateKey.generate()
-    return bytes(priv.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()))
+    return bytes(
+        priv.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption())
+    )
 
 
 def _generate_ecdsa_key() -> bytes:
@@ -141,7 +143,9 @@ def _generate_ecdsa_key() -> bytes:
     )
 
     priv = generate_private_key(SECP256R1())
-    return bytes(priv.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()))
+    return bytes(
+        priv.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption())
+    )
 
 
 def get_or_create_host_key() -> paramiko.PKey:
