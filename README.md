@@ -203,7 +203,7 @@ Use simple stack only for:
 MiragePot/
 ├── miragepot/              # Core honeypot package
 │   ├── server.py           # SSH server implementation
-│   ├── commands/           # Hybrid command engine (3-tier routing,
+│   ├── commands/           # Hybrid command engine (fs→cache→synthesis→LLM,
 │   │                       #   fake filesystem, injection guard)
 │   ├── command_handler.py  # Compatibility shim for commands/
 │   ├── ttp_detector.py     # MITRE ATT&CK detection engine
@@ -279,6 +279,7 @@ attackers across sessions.
 - [IOC Export](docs/info/IOC_EXPORT.md) - MISP/CSV indicators of compromise
 - [Hardened VPS Deployment](docs/info/DEPLOYMENT_VPS.md) - Runbook for production-like deployments
 - [Evasion Testing](docs/info/EVASION_TESTING.md) - Honeypot-detection test suite and honest results
+- [Evaluation Plan](docs/info/EVALUATION_PLAN.md) - Paper results methodology: metrics, tables, phases
 - [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and solutions
 
 ### Specialized Deployments

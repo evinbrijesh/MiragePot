@@ -65,7 +65,7 @@ MIRAGEPOT_SSH_PORT=22
 |----------|---------|-------------|
 | `MIRAGEPOT_LLM_MODEL` | `phi3` | Ollama model to use |
 | `MIRAGEPOT_LLM_TIMEOUT` | `30.0` | Request timeout (seconds) |
-| `MIRAGEPOT_LLM_TEMPERATURE` | `0.7` | Response randomness (0.0-1.0) |
+| `MIRAGEPOT_LLM_TEMPERATURE` | `0.4` | Response randomness (0.0-1.0) |
 | `MIRAGEPOT_LLM_MAX_TOKENS` | `512` | Maximum response length |
 | `MIRAGEPOT_LLM_CHECK_INTERVAL` | `30.0` | Connection check interval (seconds) |
 
@@ -303,3 +303,15 @@ config = reload_config()
 CLI additions: `miragepot sessions export <id> -f cef|syslog|json-events`,
 `miragepot actors list|export`, `miragepot ioc export [-f misp|csv]`.
 Dashboard gains an "Actor Correlation" page.
+
+### LLM latency tuning (added 2026-09)
+
+| Variable | Default | Description |
+|---|---|---|
+| `MIRAGEPOT_LLM_NUM_CTX` | `3072` | Ollama context window; smaller = faster prefill |
+| `MIRAGEPOT_LLM_KEEP_ALIVE` | `30m` | Keep model loaded in VRAM between requests |
+| `MIRAGEPOT_LLM_FUZZY_CACHE` | `0.92` | Similarity threshold for reusing cached LLM responses |
+
+Measured on RTX 5050 Laptop (phi3, warm): median ~1.8s per novel LLM
+command vs ~5.4s for a 7B model. Cache/fuzzy hits return in <10ms.
+| `MIRAGEPOT_LLM_FAST_MODEL` | — (disabled) | Small model for simple commands; e.g. `qwen2.5:0.5b` |

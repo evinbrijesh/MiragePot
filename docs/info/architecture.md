@@ -140,10 +140,12 @@ on higher-level honeypot logic.
 
 - Provide a single entry point: `handle_command(command, session_state)
   -> str` (implemented in `commands/engine.py`).
-- Implement a hybrid processing strategy with three tiers:
+- Implement a hybrid processing strategy with ordered tiers:
   1. Built-in fake filesystem commands.
   2. Static cache responses (fast path).
-  3. AI-backed responses (LLM) for everything else.
+  3. Deterministic synthesis (`commands/synthesis.py`) for
+     mechanically-derivable commands — sub-ms, no hallucination.
+  4. AI-backed responses (LLM) for everything else.
 
 **Session State Design:**
 

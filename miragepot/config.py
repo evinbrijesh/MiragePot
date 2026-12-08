@@ -86,14 +86,26 @@ class LLMConfig:
     """LLM/Ollama configuration."""
 
     model: str = field(default_factory=lambda: _get_env("MIRAGEPOT_LLM_MODEL", "phi3"))
+    fast_model: str = field(
+        default_factory=lambda: _get_env("MIRAGEPOT_LLM_FAST_MODEL", "")
+    )
     timeout: float = field(
         default_factory=lambda: _get_env_float("MIRAGEPOT_LLM_TIMEOUT", 30.0)
     )
     temperature: float = field(
-        default_factory=lambda: _get_env_float("MIRAGEPOT_LLM_TEMPERATURE", 0.7)
+        default_factory=lambda: _get_env_float("MIRAGEPOT_LLM_TEMPERATURE", 0.4)
     )
     max_tokens: int = field(
         default_factory=lambda: _get_env_int("MIRAGEPOT_LLM_MAX_TOKENS", 512)
+    )
+    num_ctx: int = field(
+        default_factory=lambda: _get_env_int("MIRAGEPOT_LLM_NUM_CTX", 3072)
+    )
+    keep_alive: str = field(
+        default_factory=lambda: _get_env("MIRAGEPOT_LLM_KEEP_ALIVE", "30m")
+    )
+    fuzzy_cache_threshold: float = field(
+        default_factory=lambda: _get_env_float("MIRAGEPOT_LLM_FUZZY_CACHE", 0.92)
     )
     check_interval: float = field(
         default_factory=lambda: _get_env_float("MIRAGEPOT_LLM_CHECK_INTERVAL", 30.0)

@@ -91,7 +91,7 @@
 |--------|---------------|------------------|
 | `ttp_techniques.py` | 1,882 | MITRE ATT&CK pattern data (231 single + 12 chain patterns) |
 | `ttp_detector.py` | 340 | TTP detection engine |
-| `commands/` package | ~3,150 | Hybrid command engine (11 submodules) |
+| `commands/` package | ~3,580 | Hybrid command engine (12 submodules, incl. synthesis.py) |
 | `command_handler.py` | 69 | Compatibility shim re-exporting `commands/` |
 | `dashboard/` package | ~2,140 | Streamlit monitoring UI (`app.py` + `utils.py` + `views.py`) |
 | `server.py` | 1,263 | SSH server, session management |
@@ -172,7 +172,7 @@ grep -A200 "directories = {" miragepot/commands/session_state.py | grep -c '^\s*
 
 ## Changelog
 
-- **December 7, 2026 (Refactor)**: `command_handler.py` split into `miragepot/commands/` package (11 submodules; original file is now a re-export shim), `ttp_detector.py` split into `ttp_techniques.py` (pattern data) + `ttp_detector.py` (engine), `dashboard/app.py` split into `app.py`/`utils.py`/`views.py`. Corrected single-pattern count (~120 -> 211), chain count (6 -> 12), and metrics count (~25 -> ~24).
+- **December 7, 2026 (Refactor)**: `command_handler.py` split into `miragepot/commands/` package (now 12 submodules incl. `synthesis.py`; original file is now a re-export shim), `ttp_detector.py` split into `ttp_techniques.py` (pattern data) + `ttp_detector.py` (engine), `dashboard/app.py` split into `app.py`/`utils.py`/`views.py`. Corrected single-pattern count (~120 -> 211), chain count (6 -> 12), and metrics count (~25 -> ~24).
 - **April 5, 2026 (Phase 1 Enhancement)**: Added 12 new MITRE ATT&CK techniques (38 -> 50), ~60 new detection patterns, 44 new unit tests
 - **April 5, 2026 (Initial)**: Created STATISTICS.md with verified baseline statistics
 - Corrected from previously inflated documentation claims (163/191 techniques -> 38 -> 50, 7/17 honeytokens -> 10)

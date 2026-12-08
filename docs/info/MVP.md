@@ -300,7 +300,7 @@ The SSH server is built on Paramiko, Python's SSH-2 protocol library. Key implem
 
 **Module:** `miragepot/commands/` package (~3,150 lines; `command_handler.py` is a compatibility shim)
 
-The command engine is the core of MiragePot. It processes every command through three tiers in order:
+The command engine is the core of MiragePot. It processes every command through ordered tiers (filesystem → cache → synthesis → LLM):
 
 **Tier 1 — Virtual Filesystem**
 
@@ -316,6 +316,10 @@ Handles all commands that interact with the filesystem: `ls`, `cd`, `cat`, `cp`,
 **Tier 2 — Static Response Cache**
 
 A JSON file (`miragepot/cache.json`) maps commonly-used commands to realistic, pre-written responses. This covers commands where speed and consistency are more important than variability: `whoami`, `id`, `uname -a`, `ifconfig`, `ip addr`, `env`, `printenv`, `hostname`, etc.
+
+**Tier 2.5 — Deterministic Synthesis**
+
+`miragepot/commands/synthesis.py` answers mechanically-derivable commands in sub-millisecond time with zero hallucination risk: file readers and pipelines (`cat`, `head`, `tail`, `grep`, `wc`, `stat`, `file`), `ls` (all common flag forms), and system-info commands (`whoami`, `id`, `uname`, `uptime`, `w`, `who`, `last`, `crontab -l`, `hostnamectl`, `date`, etc.). Output is computed directly from the virtual filesystem and session state. Anything it cannot answer confidently falls through.
 
 **Tier 3 — LLM Fallback**
 

@@ -11,6 +11,7 @@ and graceful fallback when Ollama is unavailable.
 from __future__ import annotations
 
 import concurrent.futures
+import difflib
 import json
 import logging
 import random
@@ -44,6 +45,36 @@ def _get_model() -> str:
     return get_config().llm.model
 
 
+# Commands simple enough for the small fast model: short, single-purpose,
+# no pipes/subshells/redirection-heavy constructs.
+_FAST_MODEL_SIMPLE_RE = re.compile(
+    r"^(ls|pwd|cd|cat|head|tail|echo|whoami|id|uname|hostname|date|df|free|"
+    r"ps|top|w|last|history|env|printenv|ip|ifconfig|ss|netstat|du|tree|"
+    r"file|which|whereis|wc|sort|uniq|grep|find|locate|md5sum|sha256sum|"
+    r"uptime|who|groups|tty|clear|banner|cal|finger)\b"
+)
+_COMPLEX_RE = re.compile(r"[|;&`$]|\$\(|>>|2>|\b(sudo|su|chmod|chown|useradd|"
+                         r"passwd|iptables|ufw|systemctl|service|crontab|mount|"
+                         r"dd|mkfs|fdisk|nc|ncat|socat|ssh|scp|wget|curl)\b")
+
+
+def _select_model(command: str) -> str:
+    """Route simple commands to the fast model when configured.
+
+    A 0.5-1.5B model answers short shell outputs in ~0.3-0.8s vs ~2s for
+    phi3 — meaningful for the latency fingerprint. Complex commands still
+    go to the main model for quality.
+    """
+    cfg = get_config().llm
+    fast = cfg.fast_model
+    if not fast:
+        return cfg.model
+    cmd = command.strip()
+    if len(cmd) > 120 or _COMPLEX_RE.search(cmd):
+        return cfg.model
+    return fast if _FAST_MODEL_SIMPLE_RE.match(cmd) else cfg.model
+
+
 # Connection state
 _ollama_verified = False
 _ollama_last_check = 0.0
@@ -63,13 +94,42 @@ def get_session_llm_cache_key(command: str, session_state: Dict[str, Any]) -> tu
     return (command, session_state.get("cwd", "/root"))
 
 
+def _normalize_for_fuzzy(command: str) -> str:
+    """Normalise a command for fuzzy cache comparison."""
+    return " ".join(command.lower().split())
+
+
 def get_cached_llm_response(
     command: str, session_state: Dict[str, Any]
 ) -> Optional[str]:
-    """Get cached LLM response for command if available."""
+    """Get cached LLM response for command if available.
+
+    Falls back to a fuzzy match: near-identical commands (ratio >=
+    ``llm.fuzzy_cache_threshold``) reuse the cached response. This cuts
+    repeat LLM calls for trivial variants like extra whitespace or flag
+    ordering — a major latency win since LLM calls cost seconds.
+    """
     key = get_session_llm_cache_key(command, session_state)
     with _SESSION_LLM_CACHE_LOCK:
-        return _SESSION_LLM_CACHE.get(key)
+        hit = _SESSION_LLM_CACHE.get(key)
+        if hit is not None:
+            return hit
+        # Fuzzy scan — cache is small (<=100), difflib is cheap vs an LLM call
+        cwd = session_state.get("cwd", "/root")
+        norm = _normalize_for_fuzzy(command)
+        threshold = get_config().llm.fuzzy_cache_threshold
+        best_ratio = 0.0
+        best_response: Optional[str] = None
+        for (cached_cmd, cached_cwd), response in _SESSION_LLM_CACHE.items():
+            if cached_cwd != cwd:
+                continue
+            ratio = difflib.SequenceMatcher(
+                None, norm, _normalize_for_fuzzy(cached_cmd)
+            ).ratio()
+            if ratio >= threshold and ratio > best_ratio:
+                best_ratio = ratio
+                best_response = response
+        return best_response
 
 
 def cache_llm_response(
@@ -540,6 +600,19 @@ def query_llm(
         metrics.record_cache_hit()
         return cached_response
 
+    # Deterministic synthesis: answer file/builtin commands instantly from
+    # the virtual filesystem — no LLM call, no latency, no hallucination.
+    try:
+        from .commands.synthesis import synthesize_command
+
+        synthesized = synthesize_command(command, session_state)
+        if synthesized is not None:
+            metrics.record_cache_hit()
+            cache_llm_response(command, session_state, synthesized)
+            return synthesized
+    except Exception:  # noqa: BLE001 - synthesis must never break the pipeline
+        pass
+
     # Check if Ollama is available
     if not check_ollama_connection():
         LOGGER.warning("Ollama unavailable, using fallback response for: %s", command)
@@ -549,60 +622,84 @@ def query_llm(
     system_prompt = _load_system_prompt()
     user_prompt = build_user_prompt(command, session_state)
 
-    start_time = time.time()
-    try:
-        cfg = get_config().llm
-        # SECURITY: Hard 10-second timeout (Phase 2.2)
-        llm_timeout = 10.0
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(
-                ollama.chat,
-                model=_get_model(),
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                options={
-                    "temperature": cfg.temperature,
-                    "num_predict": cfg.max_tokens,
-                },
+    cfg = get_config().llm
+    llm_timeout = 10.0
+    content = ""
+    validation_result = None
+
+    # Up to two attempts: first with the routed model, then — if validation
+    # fails — one retry with the primary model (fresh sample, different
+    # weights often fixes format leaks / placeholder echoes).
+    for attempt in range(2):
+        model = _select_model(command) if attempt == 0 else cfg.model
+        start_time = time.time()
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(
+                    ollama.chat,
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    options={
+                        "temperature": cfg.temperature,
+                        "num_predict": cfg.max_tokens,
+                        "num_ctx": cfg.num_ctx,
+                    },
+                    keep_alive=cfg.keep_alive,
+                )
+                response = future.result(timeout=llm_timeout)
+            latency = time.time() - start_time
+            if hasattr(response, "message"):
+                content = str(
+                    getattr(getattr(response, "message"), "content", "") or ""
+                )
+            else:
+                content = cast(
+                    str, response.get("message", {}).get("content", "")
+                )
+            metrics.record_llm_request(model, "success", latency)
+        except concurrent.futures.TimeoutError:
+            latency = time.time() - start_time
+            LOGGER.warning(
+                "LLM query timed out after %.1fs for command '%s'",
+                latency, command,
             )
-            response = future.result(timeout=llm_timeout)
-        latency = time.time() - start_time
-        # C3: Typed ollama ChatResponse objects expose response.message.content;
-        # dict-style responses (older library) support .get().  Handle both.
-        if hasattr(response, "message"):
-            content = str(getattr(getattr(response, "message"), "content", "") or "")
-        else:
-            content = cast(str, response.get("message", {}).get("content", ""))
+            metrics.record_llm_request(model, "timeout", latency)
+            return "bash: command timed out\n"
+        except Exception as exc:
+            latency = time.time() - start_time
+            LOGGER.error("Error querying LLM for command '%s': %s", command, exc)
+            metrics.record_llm_request(model, "error", latency)
+            global _ollama_verified
+            _ollama_verified = False
+            return _generate_fallback_response(command)
 
-        # Record successful LLM request
-        metrics.record_llm_request(_get_model(), "success", latency)
-
-        # Clean up the response using basic cleaning first
         content = _clean_llm_response(content, command)
-
-        # Apply advanced validation and anti-hallucination guardrails
-        # P3-07: Pass the system prompt so the validator can detect verbatim
-        # reproduction in the response (prompt-leakage / prompt-injection).
+        content = _substitute_placeholders(content)
         validation_result = validate_response(
             content, command, session_state, system_prompt=system_prompt
         )
+        if validation_result.is_valid or attempt == 1:
+            break
+        LOGGER.warning(
+            "LLM response failed validation for '%s' (attempt %d), retrying "
+            "with primary model: %s",
+            command, attempt + 1, validation_result.issues,
+        )
 
-        if not validation_result.is_valid:
-            LOGGER.warning(
-                "LLM response failed validation for '%s': %s",
-                command,
-                validation_result.issues,
-            )
-
-        if validation_result.was_modified:
-            LOGGER.debug(
-                "LLM response was modified for '%s': %s",
-                command,
-                validation_result.issues,
-            )
-
+    if validation_result is not None and not validation_result.is_valid:
+        LOGGER.warning(
+            "LLM response failed validation for '%s': %s",
+            command, validation_result.issues,
+        )
+    if validation_result is not None and validation_result.was_modified:
+        LOGGER.debug(
+            "LLM response was modified for '%s': %s",
+            command, validation_result.issues,
+        )
+    if validation_result is not None:
         content = validation_result.response
 
         # SECURITY: Apply final sanitization (Phase 2.2)
@@ -620,25 +717,7 @@ def query_llm(
 
         return content
 
-    except concurrent.futures.TimeoutError:
-        latency = time.time() - start_time
-        LOGGER.warning(
-            "LLM query timed out after %.1fs for command '%s'", latency, command
-        )
-        metrics.record_llm_request(_get_model(), "timeout", latency)
-        # SECURITY: Timeout fallback (Phase 2.2)
-        return "bash: command timed out\n"
-    except Exception as exc:
-        latency = time.time() - start_time
-        LOGGER.error("Error querying LLM for command '%s': %s", command, exc)
-
-        # Record failed LLM request
-        metrics.record_llm_request(_get_model(), "error", latency)
-
-        # Mark connection as failed so we don't keep retrying
-        global _ollama_verified
-        _ollama_verified = False
-        return _generate_fallback_response(command)
+    return _generate_fallback_response(command)
 
 
 def sanitize_llm_response(response: str) -> str:
@@ -696,6 +775,28 @@ def sanitize_llm_response(response: str) -> str:
 
     # Strip leading/trailing whitespace
     return response.strip()
+
+
+def _substitute_placeholders(content: str) -> str:
+    """Replace prompt-template placeholders the model may echo verbatim.
+
+    The system prompt contains ``{hostname}`` etc.; small models sometimes
+    copy the template literally into output. Substitute known tokens and
+    strip any remaining ``{word}`` artifacts.
+    """
+    cfg = get_config()
+    replacements = {
+        "{hostname}": cfg.honeypot.hostname,
+        "{username}": "root",
+        "{user}": "root",
+        "{ip}": "127.0.0.1",
+        "{os}": "Ubuntu 20.04.6 LTS",
+    }
+    for token, value in replacements.items():
+        content = content.replace(token, value)
+    # Strip any leftover {placeholder}-style artifacts
+    content = re.sub(r"\{[a-zA-Z_][a-zA-Z0-9_]*\}", "", content)
+    return content
 
 
 def _clean_llm_response(content: str, command: str) -> str:

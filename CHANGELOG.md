@@ -27,10 +27,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Docs**: `DEPLOYMENT_VPS.md` (hardened runbook), `SIEM_INTEGRATION.md`,
   `IOC_EXPORT.md`, `EVASION_TESTING.md`, `BUS_FACTOR.md`.
 
+- **Victim-state persistence** (`miragepot/victim_state.py`): victim bash
+  history and auth.log accumulate across sessions/restarts under
+  `data/victim_state.json` — later attackers see earlier sessions.
+- **Deterministic command synthesis** (`miragepot/commands/synthesis.py`):
+  instant, hallucination-free answers for file readers (`cat`, `head`,
+  `tail`, `grep`, `wc`, `stat`, `file`, pipelines), `ls`, and system-info
+  commands (`whoami`, `id`, `uname`, `uptime`, `w`, `who`, `last`,
+  `crontab`, `hostnamectl`, etc.) — sub-millisecond, no LLM call.
+- **Model evaluation toolkit**: `scripts/model_rubric.py` scores local
+  models on a 22-command battery; findings in
+  `docs/info/MODEL_EVALUATION.md`.
+- **LLM latency options**: `MIRAGEPOT_LLM_NUM_CTX`, `MIRAGEPOT_LLM_KEEP_ALIVE`,
+  `MIRAGEPOT_LLM_FUZZY_CACHE`, `MIRAGEPOT_LLM_FAST_MODEL` (opt-in routing).
+
 ### Changed
 - `SessionData` gains an `enrichment` field (backward-compatible;
   `from_dict` tolerates its absence).
 - Session-end path now runs enrichment + SIEM ship before saving logs.
+- MITRE ATT&CK coverage expanded to 53 technique IDs, 231 single-command
+  patterns + 12 chains (adds T1496 cryptomining, T1046 network discovery,
+  T1567 exfil, T1070.004, T1498 DoS).
+- Fake filesystem hardened: realistic sha512crypt shadow hashes,
+  `/etc/gshadow`, passwd/shadow/group backups, sudoers, motd, `/proc` +
+  `/sys` entries, binary sentinels for wtmp/btmp/lastlog/faillog.
+- LLM pipeline: placeholder sanitizer, one validation-retry with the
+  primary model, temperature default lowered to 0.4.
 
 ## [0.1.0] - 2025-09-09
 
