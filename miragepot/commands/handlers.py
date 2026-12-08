@@ -6,6 +6,7 @@ from typing import Any, Dict, Tuple, cast
 
 from .paths import _normalize_path
 from ..filesystem import FileMetadata, create_default_metadata
+from .fake_content import binary_file_size, render_file_content
 
 
 def _cmd_matches(stripped: str, name: str) -> bool:
@@ -125,7 +126,7 @@ def _handle_ls(args: str, state: Dict[str, Any]) -> str:
                     output_sections.append(meta.format_ls_long(name))
                 else:
                     output_sections.append(
-                        f"-rw-r--r-- 1 root root {len(files[target_path]):>8} Jan 20 12:00 {name}"
+                        f"-rw-r--r-- 1 root root {binary_file_size(files.get(target_path, '')):>8} Jan 20 12:00 {name}"
                     )
             else:
                 output_sections.append(name)
@@ -176,7 +177,7 @@ def _handle_ls(args: str, state: Dict[str, Any]) -> str:
                 if _meta:
                     _sz = _meta.size
                 else:
-                    _sz = 4096 if _typ == "d" else len(files.get(_fp, ""))
+                    _sz = 4096 if _typ == "d" else binary_file_size(files.get(_fp, ""))
                 total_blocks += max(8, (_sz + 511) // 512)
             section_lines.append(f"total {total_blocks}")
 
@@ -188,8 +189,10 @@ def _handle_ls(args: str, state: Dict[str, Any]) -> str:
                     if typ == "d":
                         meta = create_default_metadata("", is_dir=True)
                     else:
-                        content = files.get(full_path, "")
+                        _raw = files.get(full_path, "")
+                        content = render_file_content(_raw, max_bytes=65536)
                         meta = create_default_metadata(content, is_dir=False)
+                        meta.size = binary_file_size(_raw)
                     file_metadata[full_path] = meta
                     state["file_metadata"] = file_metadata
                     section_lines.append(meta.format_ls_long(name))
@@ -218,7 +221,7 @@ def _handle_cat(args: str, state: Dict[str, Any]) -> str:
             output_parts.append(f"cat: {name}: No such file or directory")
         else:
             # Show file content exactly
-            output_parts.append(files[path].rstrip("\n"))
+            output_parts.append(render_file_content(files[path]).rstrip("\n"))
     return "\n".join(output_parts) + ("\n" if output_parts else "")
 
 

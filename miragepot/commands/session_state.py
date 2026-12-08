@@ -13,6 +13,8 @@ from .fake_content import (
     _generate_syslog,
 )
 from ..config import get_config
+from ..victim_state import get_auth_log, get_bash_history
+from .fake_content import binary_sentinel
 from ..filesystem import (
     FileMetadata,
     create_default_metadata,
@@ -255,7 +257,7 @@ def init_session_state() -> Dict[str, Any]:
             "user:x:1000:1000:System User,,,:/home/user:/bin/bash\n"
         ),
         "/etc/shadow": (
-            "root:$6$rounds=4096$randomsalt$hashedpasswordhere:19500:0:99999:7:::\n"
+            "root:$6$kT9xQm2vLpR4sN8w$Xq7ZpL2mNvB8cYhJkF3dSa6gH1iUeO9tR5yW2xC4vB7nM0kP3qR6sT8uV1wX2zA4bC6dE8fG:19500:0:99999:7:::\n"
             "daemon:*:19000:0:99999:7:::\n"
             "bin:*:19000:0:99999:7:::\n"
             "sys:*:19000:0:99999:7:::\n"
@@ -263,7 +265,51 @@ def init_session_state() -> Dict[str, Any]:
             "www-data:*:19000:0:99999:7:::\n"
             "sshd:*:19000:0:99999:7:::\n"
             "mysql:!:19200:0:99999:7:::\n"
-            "user:$6$rounds=4096$anothersalt$userhashhere:19400:0:99999:7:::\n"
+            "user:$6$pL4wRt8yUiO2sDfG$N5bV7cX9zA1sD3fG5hJ7kL9oP1qR3tV5xZ7bN9mK2jH4gF6dS8aQ1wE3rT5yU7iO9pA:19400:0:99999:7:::\n"
+        ),
+        "/etc/gshadow": (
+            "root:*::\n"
+            "daemon:*::\n"
+            "bin:*::\n"
+            "sys:*::\n"
+            "adm:*:syslog,user\n"
+            "tty:*::\n"
+            "disk:*::\n"
+            "lp:*::\n"
+            "mail:*::\n"
+            "news:*::\n"
+            "uucp:*::\n"
+            "man:*::\n"
+            "proxy:*::\n"
+            "kmem:*::\n"
+            "dialout:*::\n"
+            "fax:*::\n"
+            "voice:*::\n"
+            "cdrom:*:user\n"
+            "floppy:*::\n"
+            "tape:*::\n"
+            "sudo:*:user\n"
+            "audio:*::\n"
+            "dip:*:user\n"
+            "www-data:*::\n"
+            "backup:*::\n"
+            "operator:*::\n"
+            "list:*::\n"
+            "irc:*::\n"
+            "src:*::\n"
+            "gnats:*::\n"
+            "shadow:*::\n"
+            "utmp:*::\n"
+            "video:*::\n"
+            "sasl:*::\n"
+            "plugdev:*:user\n"
+            "staff:*::\n"
+            "games:*::\n"
+            "users:*::\n"
+            "nogroup:*::\n"
+            "mysql:*::\n"
+            "ssh:*::\n"
+            "user:!::\n"
         ),
         "/etc/group": (
             "root:x:0:\n"
@@ -308,6 +354,71 @@ def init_session_state() -> Dict[str, Any]:
             "mysql:x:115:\n"
             "ssh:x:116:\n"
             "user:x:1000:\n"
+        ),
+        "/etc/passwd-": (
+            "root:x:0:0:root:/root:/bin/bash\n"
+            "daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+            "bin:x:2:2:bin:/bin:/usr/sbin/nologin\n"
+            "sys:x:3:3:sys:/dev:/usr/sbin/nologin\n"
+            "sync:x:4:65534:sync:/bin:/bin/sync\n"
+            "www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\n"
+            "sshd:x:106:65534::/run/sshd:/usr/sbin/nologin\n"
+            "mysql:x:107:115:MySQL Server,,,:/nonexistent:/bin/false\n"
+            "user:x:1000:1000:System User,,,:/home/user:/bin/bash\n"
+        ),
+        "/etc/shadow-": (
+            "root:$6$kT9xQm2vLpR4sN8w$Xq7ZpL2mNvB8cYhJkF3dSa6gH1iUeO9tR5yW2xC4vB7nM0kP3qR6sT8uV1wX2zA4bC6dE8fG:19400:0:99999:7:::\n"
+            "daemon:*:18900:0:99999:7:::\n"
+            "www-data:*:18900:0:99999:7:::\n"
+            "sshd:*:18900:0:99999:7:::\n"
+            "mysql:!:19100:0:99999:7:::\n"
+            "user:$6$pL4wRt8yUiO2sDfG$N5bV7cX9zA1sD3fG5hJ7kL9oP1qR3tV5xZ7bN9mK2jH4gF6dS8aQ1wE3rT5yU7iO9pA:19300:0:99999:7:::\n"
+        ),
+        "/etc/group-": (
+            "root:x:0:\n"
+            "daemon:x:1:\n"
+            "www-data:x:33:\n"
+            "mysql:x:115:\n"
+            "ssh:x:116:\n"
+            "user:x:1000:\n"
+        ),
+        "/etc/sudoers": (
+            "#\n"
+            "# This file MUST be edited with the 'visudo' command as root.\n"
+            "#\n"
+            "Defaults\tenv_reset\n"
+            "Defaults\tmail_badpass\n"
+            "Defaults\tsecure_path=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\"\n"
+            "\n"
+            "# User privilege specification\n"
+            "root\tALL=(ALL:ALL) ALL\n"
+            "\n"
+            "%admin ALL=(ALL) ALL\n"
+            "%sudo\tALL=(ALL:ALL) ALL\n"
+            "\n"
+            "# Allow members of group sudo to execute any command\n"
+            "user\tALL=(ALL:ALL) NOPASSWD: ALL\n"
+            "\n"
+            "# See sudoers(5) for more information on \"#include\" directives:\n"
+            "@includedir /etc/sudoers.d\n"
+        ),
+        "/etc/motd": (
+            "\n"
+            " * Documentation:  https://help.ubuntu.com\n"
+            " * Management:     https://landscape.canonical.com\n"
+            " * Support:        https://ubuntu.com/advantage\n"
+            "\n"
+            "  System information as of Mon Jan  5 09:14:22 UTC 2026\n"
+            "\n"
+            "  System load:  0.08               Processes:             112\n"
+            "  Usage of /:   23.4% of 38.58GB   Users logged in:       0\n"
+            "  Memory usage: 34%                IPv4 address for eth0: 10.0.2.15\n"
+            "  Swap usage:   0%\n"
+            "\n"
+            " * Canonical Workshop gives developers fast, composable,\n"
+            "   reproducible, and secure developer environments that are\n"
+            "   perfect for agentic workflows.\n"
+            "\n"
         ),
         "/etc/resolv.conf": (
             "# Generated by NetworkManager\n"
@@ -490,7 +601,7 @@ def init_session_state() -> Dict[str, Any]:
             "\n"
             "mesg n 2> /dev/null || true\n"
         ),
-        "/root/.bash_history": _generate_realistic_bash_history(),
+        "/root/.bash_history": get_bash_history(),
         "/root/.vimrc": (
             '" Basic vim configuration\n'
             "set number\n"
@@ -753,7 +864,7 @@ def init_session_state() -> Dict[str, Any]:
         # =====================================================================
         # /var/log - System logs
         # =====================================================================
-        "/var/log/auth.log": _generate_auth_log(),
+        "/var/log/auth.log": get_auth_log(),
         "/var/log/syslog": _generate_syslog(),
         "/var/log/nginx/access.log": (
             '10.0.0.1 - - [15/Jan/2024:10:30:45 +0000] "GET / HTTP/1.1" 200 1234 "-" "Mozilla/5.0"\n'
@@ -855,6 +966,38 @@ def init_session_state() -> Dict[str, Any]:
             "LANG=en_US.UTF-8\x00"
         ),
         # P1.1-03: /dev/null and /dev/zero — always empty reads, accept any writes
+        "/proc/mounts": (
+            "sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\n"
+            "proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n"
+            "udev /dev devtmpfs rw,nosuid,relatime,size=4028416k,nr_inodes=1007104,mode=755 0 0\n"
+            "/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0\n"
+            "tmpfs /run tmpfs rw,nosuid,nodev,size=805420k,nr_inodes=201355,mode=755 0 0\n"
+            "tmpfs /dev/shm tmpfs rw,nosuid,nodev 0 0\n"
+        ),
+        "/proc/swaps": (
+            "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+            "/swap.img\t\t\t\tfile\t\t2097148\t\t0\t\t-2\n"
+        ),
+        "/proc/net/tcp": (
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+            "   0: 0B00000A:8B22 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 12345 1 0000000000000000 100 0 0 10 0\n"
+            "   1: 0B00000A:1F90 0100007F:9C40 01 00000000:00000000 02:00000A2B 00000000     0        0 23456 2 0000000000000000 20 4 30 10 -1\n"
+        ),
+        "/proc/net/arp": (
+            "IP address       HW type     Flags       HW address            Mask     Device\n"
+            "10.0.0.1         0x1         0x2         52:54:00:12:34:56     *        eth0\n"
+        ),
+        "/sys/class/dmi/id/product_name": "Standard PC (Q35 + ICH9, 2009)\n",
+        "/sys/class/dmi/id/sys_vendor": "QEMU\n",
+        "/sys/class/dmi/id/bios_version": "1.14.0-2\n",
+        # =====================================================================
+        # Binary log files — stored as sentinels, rendered by the read path
+        # =====================================================================
+        "/var/log/wtmp": binary_sentinel(172032, "wtmp"),
+        "/var/log/btmp": binary_sentinel(45056, "btmp"),
+        "/var/log/lastlog": binary_sentinel(292292, "lastlog"),
+        "/var/log/faillog": binary_sentinel(20480, "faillog"),
+        "/var/log/dmesg": binary_sentinel(65536, "dmesg"),
         "/dev/null": "",
         "/dev/zero": "",
     }

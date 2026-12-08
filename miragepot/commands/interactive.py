@@ -59,7 +59,8 @@ def _handle_interactive_command(command: str, state: Dict[str, Any]) -> Optional
         if filepath not in files:
             return f"{cmd}: {filename}: No such file or directory\n"
         # Would show file content in pager - just return content
-        return cast(str, files[filepath])
+        from .fake_content import render_file_content
+        return cast(str, render_file_content(files[filepath]))
 
     if cmd in ("top", "htop"):
         # These are interactive - in non-interactive context, return snapshot

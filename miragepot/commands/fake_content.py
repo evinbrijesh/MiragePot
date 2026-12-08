@@ -235,3 +235,64 @@ def _generate_syslog() -> str:
 
     lines.sort()
     return "\n".join(lines[-25:]) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Binary file sentinels
+# ---------------------------------------------------------------------------
+# The fake filesystem stores str -> str. Binary files (wtmp, lastlog, dmesg)
+# can't be represented faithfully as text, so they are stored as a compact
+# sentinel and materialised into plausible binary-looking output on read.
+
+_BINARY_PREFIX = "\x00BINARY:"
+
+
+def binary_sentinel(size: int, seed: str = "") -> str:
+    """Return a sentinel string for a binary file of ``size`` bytes."""
+    return f"{_BINARY_PREFIX}{size}:{seed}"
+
+
+def is_binary_sentinel(content: str) -> bool:
+    return isinstance(content, str) and content.startswith(_BINARY_PREFIX)
+
+
+def binary_file_size(content: str) -> int:
+    """Declared size encoded in a binary sentinel (0 for normal files)."""
+    if not is_binary_sentinel(content):
+        return len(content)
+    try:
+        return int(content[len(_BINARY_PREFIX):].split(":", 1)[0])
+    except (ValueError, IndexError):
+        return 0
+
+
+def render_file_content(content: str, max_bytes: int = 8192) -> str:
+    """Materialise file content for display.
+
+    Binary sentinels produce deterministic pseudo-random bytes (mojibake,
+    like ``cat`` on a real binary). Normal content passes through unchanged.
+    """
+    if not is_binary_sentinel(content):
+        return content
+    try:
+        size_s, seed = content[len(_BINARY_PREFIX):].split(":", 1)
+        size = min(int(size_s), max_bytes)
+    except (ValueError, IndexError):
+        return ""
+    import hashlib
+
+    digest = hashlib.sha256(seed.encode()).digest()
+    out = bytearray()
+    i = 0
+    while len(out) < size:
+        # xorshift-ish expansion of the seed digest for deterministic noise
+        for b in digest:
+            out.append(b if b not in (0, 27) else 1 + (b % 254))  # avoid NUL/ESC
+            if len(out) >= size:
+                break
+        digest = hashlib.sha256(digest + bytes([i & 0xFF])).digest()
+        i += 1
+    # sprinkle a few newlines so it looks like record-structured binary
+    for pos in range(64, len(out), 384):
+        out[pos] = 10
+    return bytes(out).decode("latin-1")
