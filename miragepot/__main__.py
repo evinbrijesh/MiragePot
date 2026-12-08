@@ -233,7 +233,14 @@ def cmd_sessions_export(args: argparse.Namespace) -> int:
 
     # Determine output path
     if output_path is None:
-        ext = {"text": "txt", "json": "json", "html": "html"}[format_type]
+        ext = {
+            "text": "txt",
+            "json": "json",
+            "html": "html",
+            "cef": "cef",
+            "syslog": "log",
+            "json-events": "jsonl",
+        }[format_type]
         output_path = Path(f"{session_id}.{ext}")
     else:
         output_path = Path(output_path)
@@ -290,6 +297,56 @@ def cmd_sessions_replay(args: argparse.Namespace) -> int:
     except Exception as e:
         print(f"Error replaying session: {e}")
         return 1
+
+
+def cmd_actors_list(args: argparse.Namespace) -> int:
+    """Cluster sessions into actors and print a summary."""
+    from .actor_correlation import correlate_sessions, save_actors
+
+    doc = correlate_sessions()
+    if args.save:
+        save_actors(doc)
+        print(f"Actors document saved to: {get_config().data_dir / 'actors.json'}")
+
+    print(f"\n{doc['session_count']} sessions clustered into {doc['actor_count']} actor(s)\n")
+    for a in doc["actors"]:
+        ips = ", ".join(a["ips"][:3]) + ("..." if len(a["ips"]) > 3 else "")
+        print(
+            f"{a['actor_id']}  sessions={a['session_count']}  "
+            f"commands={a['total_commands']}  max_threat={a['max_threat_score']}  "
+            f"ips=[{ips}]  last_seen={a['last_seen'][:19]}"
+        )
+        if a["credentials_seen"]:
+            print(f"    credentials: {', '.join(a['credentials_seen'][:5])}")
+        if a["techniques"]:
+            print(f"    techniques: {', '.join(a['techniques'][:8])}")
+    return 0
+
+
+def cmd_actors_export(args: argparse.Namespace) -> int:
+    """Export the actors correlation document as JSON."""
+    import json as _json
+
+    from .actor_correlation import correlate_sessions, save_actors
+
+    doc = correlate_sessions()
+    out = Path(args.output) if args.output else get_config().data_dir / "actors.json"
+    save_actors(doc, out)
+    print(_json.dumps({"saved": str(out), "actors": doc["actor_count"]}))
+    return 0
+
+
+def cmd_ioc_export(args: argparse.Namespace) -> int:
+    """Export indicators of compromise from all session logs."""
+    from .ioc_export import export
+
+    content = export(fmt=args.format)
+    if args.output:
+        Path(args.output).write_text(content, encoding="utf-8")
+        print(f"IOC export written to: {args.output}")
+    else:
+        print(content)
+    return 0
 
 
 def _find_session_file(logs_dir: Path, session_id: str) -> Optional[Path]:
@@ -418,7 +475,7 @@ For more information, visit: https://github.com/evinbrijesh/MiragePot
     export_parser.add_argument(
         "--format",
         "-f",
-        choices=["text", "json", "html"],
+        choices=["text", "json", "html", "cef", "syslog", "json-events"],
         default="text",
         help="Export format (default: text)",
     )
@@ -446,12 +503,66 @@ For more information, visit: https://github.com/evinbrijesh/MiragePot
     )
     replay_parser.set_defaults(func=cmd_sessions_replay)
 
+    # actors command — cross-session attacker correlation
+    actors_parser = subparsers.add_parser(
+        "actors", help="Correlate sessions into attacker actors"
+    )
+    actors_subparsers = actors_parser.add_subparsers(
+        dest="actors_command", help="Actor commands"
+    )
+    actors_list = actors_subparsers.add_parser(
+        "list", help="Show clustered actors (recomputes from session logs)"
+    )
+    actors_list.add_argument(
+        "--save", action="store_true", help="Persist result to data/actors.json"
+    )
+    actors_list.set_defaults(func=cmd_actors_list)
+    actors_export = actors_subparsers.add_parser(
+        "export", help="Export actors document as JSON"
+    )
+    actors_export.add_argument(
+        "--output", "-o", help="Output file (default: data/actors.json)"
+    )
+    actors_export.set_defaults(func=cmd_actors_export)
+
+    # ioc command — indicator of compromise export
+    ioc_parser = subparsers.add_parser(
+        "ioc", help="Extract and export indicators of compromise"
+    )
+    ioc_subparsers = ioc_parser.add_subparsers(dest="ioc_command", help="IOC commands")
+    ioc_export = ioc_subparsers.add_parser(
+        "export", help="Export IOCs from all session logs"
+    )
+    ioc_export.add_argument(
+        "--format",
+        "-f",
+        choices=["misp", "csv"],
+        default="misp",
+        help="Output format (default: misp JSON event)",
+    )
+    ioc_export.add_argument(
+        "--output", "-o", help="Output file (default: stdout)"
+    )
+    ioc_export.set_defaults(func=cmd_ioc_export)
+
     args = parser.parse_args()
 
     # Handle subcommands
     if args.command == "sessions":
         if args.sessions_command is None:
             sessions_parser.print_help()
+            return 0
+        return cast(int, args.func(args))
+
+    if args.command == "actors":
+        if args.actors_command is None:
+            actors_parser.print_help()
+            return 0
+        return cast(int, args.func(args))
+
+    if args.command == "ioc":
+        if args.ioc_command is None:
+            ioc_parser.print_help()
             return 0
         return cast(int, args.func(args))
 

@@ -35,6 +35,7 @@ from .views import (
     render_ssh_fingerprints,
     render_geoip_analytics,
     render_analytics_charts,
+    render_actors,
 )
 
 
@@ -213,6 +214,7 @@ def main() -> None:
             "SSH Fingerprints",
             "Geographic Analysis",
             "Analytics Charts",
+            "Actor Correlation",
         ],
         index=[
             "Overview",
@@ -223,6 +225,7 @@ def main() -> None:
             "SSH Fingerprints",
             "Geographic Analysis",
             "Analytics Charts",
+            "Actor Correlation",
         ].index(st.session_state.page)
         if hasattr(st.session_state, "page")
         and st.session_state.page
@@ -235,6 +238,7 @@ def main() -> None:
             "SSH Fingerprints",
             "Geographic Analysis",
             "Analytics Charts",
+            "Actor Correlation",
         ]
         else 0,
     )
@@ -473,6 +477,9 @@ def main() -> None:
 
     elif page == "Analytics Charts":
         render_analytics_charts(sessions)
+
+    elif page == "Actor Correlation":
+        render_actors()
 
 
 if __name__ == "__main__":

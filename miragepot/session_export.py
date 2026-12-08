@@ -63,6 +63,7 @@ class SessionData:
     download_attempts: List[Dict[str, Any]]
     ttp_summary: Optional[Dict[str, Any]]
     honeytokens_summary: Optional[Dict[str, Any]]
+    enrichment: Optional[Dict[str, Any]] = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SessionData":
@@ -82,6 +83,7 @@ class SessionData:
             download_attempts=data.get("download_attempts", []),
             ttp_summary=data.get("ttp_summary"),
             honeytokens_summary=data.get("honeytokens_summary"),
+            enrichment=data.get("enrichment"),
         )
 
     @classmethod
@@ -117,6 +119,7 @@ class SessionData:
             "download_attempts": self.download_attempts,
             "ttp_summary": self.ttp_summary,
             "honeytokens_summary": self.honeytokens_summary,
+            "enrichment": self.enrichment,
         }
 
 
@@ -603,6 +606,11 @@ def export_session(
         content = export_as_json(session)
     elif format == "html":
         content = export_as_html(session)
+    elif format in ("cef", "syslog", "json-events"):
+        from .siem_export import export_format as _siem_export
+
+        _siem_export(session_path, output_path, format)
+        return
     else:
         raise ValueError(f"Unknown format: {format}")
 

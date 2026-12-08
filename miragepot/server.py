@@ -44,6 +44,10 @@ from .honeytokens import get_honeytokens_summary
 from .rate_limiter import get_rate_limiter
 from .metrics import get_metrics_collector, start_metrics_server
 from .notifications import get_notifier
+from .enrichment import enrich_ip
+from .victim_state import record_session as record_victim_session
+from .siem_export import ship_session as ship_session_to_siem
+from .session_export import SessionData as _SessionData
 
 # Initialize color output for local console
 colorama_init(autoreset=True)
@@ -333,6 +337,37 @@ def _make_json_safe(obj: Any) -> Any:
     if isinstance(obj, (list, tuple)):
         return [_make_json_safe(v) for v in obj]
     return obj
+
+
+def _enrich_and_export_session(session_log: Dict[str, Any]) -> None:
+    """Attach IP enrichment and ship the session to the SIEM endpoint.
+
+    Both features are opt-in via config and every failure path is
+    swallowed — telemetry must never break session teardown.
+    """
+    try:
+        session_log["enrichment"] = enrich_ip(session_log.get("attacker_ip", ""))
+    except Exception as exc:  # noqa: BLE001
+        LOGGER.debug("IP enrichment failed: %s", exc)
+    try:
+        ship_session_to_siem(_SessionData.from_dict(session_log))
+    except Exception as exc:  # noqa: BLE001
+        LOGGER.debug("SIEM export failed: %s", exc)
+    try:
+        cmds = [
+            c.get("command", "")
+            for c in session_log.get("commands", []) or []
+            if isinstance(c, dict)
+        ]
+        record_victim_session(
+            src_ip=session_log.get("attacker_ip", ""),
+            username=(session_log.get("auth") or {}).get("successful_username", "root")
+            or session_log.get("username", "root"),
+            commands=cmds,
+            duration_seconds=session_log.get("duration_seconds"),
+        )
+    except Exception as exc:  # noqa: BLE001
+        LOGGER.debug("Victim state update failed: %s", exc)
 
 
 def _save_session_log(session_log: Dict[str, Any]) -> None:
@@ -766,6 +801,7 @@ def _handle_client(
         session_log["duration_seconds"] = round(end_time - start_time, 2)
         metrics.record_session_end(session_log["duration_seconds"])
         metrics.decrement_active_connections()
+        _enrich_and_export_session(session_log)
         _save_session_log(session_log)
         transport.close()
         rate_limiter.unregister_connection(attacker_ip)
@@ -1058,6 +1094,7 @@ def _handle_client(
             profile = _generate_attacker_profile(session_log, tier_usage)
             _save_attacker_profile(profile)
 
+        _enrich_and_export_session(session_log)
         _save_session_log(session_log)
 
         # Send notification for high-risk sessions

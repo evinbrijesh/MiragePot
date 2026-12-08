@@ -226,6 +226,52 @@ class NotificationConfig:
 
 
 @dataclass
+class EnrichmentConfig:
+    """Attacker IP enrichment configuration (GeoIP + reputation)."""
+
+    enabled: bool = field(
+        default_factory=lambda: _get_env_bool("MIRAGEPOT_ENRICHMENT_ENABLED", False)
+    )
+    geoip_enabled: bool = field(
+        default_factory=lambda: _get_env_bool("MIRAGEPOT_ENRICHMENT_GEOIP", True)
+    )
+    geoip_db_path: Optional[Path] = field(
+        default_factory=lambda: (
+            Path(_get_env("MIRAGEPOT_GEOIP_DB", ""))
+            if _get_env("MIRAGEPOT_GEOIP_DB", "")
+            else None
+        )
+    )
+    geoip_timeout: float = field(
+        default_factory=lambda: _get_env_float("MIRAGEPOT_ENRICHMENT_TIMEOUT", 3.0)
+    )
+    reputation_feeds: str = field(
+        default_factory=lambda: _get_env("MIRAGEPOT_REPUTATION_FEEDS", "")
+    )
+    cache_ttl_days: int = field(
+        default_factory=lambda: _get_env_int("MIRAGEPOT_ENRICHMENT_CACHE_TTL", 7)
+    )
+
+
+@dataclass
+class SIEMConfig:
+    """SIEM/syslog export configuration."""
+
+    enabled: bool = field(
+        default_factory=lambda: _get_env_bool("MIRAGEPOT_SIEM_ENABLED", False)
+    )
+    syslog_host: str = field(
+        default_factory=lambda: _get_env("MIRAGEPOT_SIEM_SYSLOG_HOST", "")
+    )
+    syslog_port: int = field(
+        default_factory=lambda: _get_env_int("MIRAGEPOT_SIEM_SYSLOG_PORT", 514)
+    )
+    format: str = field(
+        default_factory=lambda: _get_env("MIRAGEPOT_SIEM_FORMAT", "cef")
+    )
+
+
+@dataclass
 class Config:
     """Main configuration container."""
 
@@ -236,6 +282,8 @@ class Config:
     honeypot: HoneypotConfig = field(default_factory=HoneypotConfig)
     security: SecurityConfig = field(default_factory=SecurityConfig)
     notifications: NotificationConfig = field(default_factory=NotificationConfig)
+    enrichment: EnrichmentConfig = field(default_factory=EnrichmentConfig)
+    siem: SIEMConfig = field(default_factory=SIEMConfig)
 
     # Paths
     project_root: Path = PROJECT_ROOT

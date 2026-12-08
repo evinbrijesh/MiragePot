@@ -1239,3 +1239,83 @@ def render_session_profiles() -> None:
 
 
 # ============================================================================
+
+
+def render_actors() -> None:
+    """Render the Actor Correlation page.
+
+    Shows cross-session attacker clusters produced by
+    ``miragepot/actor_correlation.py`` (persisted to data/actors.json,
+    regenerable via ``miragepot actors list --save``).
+    """
+    st.markdown("## Actor Correlation")
+    st.markdown(
+        "Sessions clustered into likely-same-operator actors by shared IP, "
+        "reused credentials, and SSH client + command-overlap similarity."
+    )
+
+    actors_path = Path("data/actors.json")
+    if not actors_path.exists():
+        actors_path = Path("../data/actors.json")
+
+    if not actors_path.exists():
+        st.info(
+            "No actors document found. Generate one with:\n\n"
+            "```bash\nmiragepot actors list --save\n```"
+        )
+        return
+
+    try:
+        doc = json.loads(actors_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        st.error(f"Could not read actors document: {exc}")
+        return
+
+    actors = doc.get("actors", [])
+    st.caption(
+        f"Generated {doc.get('generated_at', 'unknown')} — "
+        f"{doc.get('session_count', 0)} sessions → {doc.get('actor_count', 0)} actors"
+    )
+
+    if not actors:
+        st.info("No actors clustered yet.")
+        return
+
+    # Summary metrics
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Actors", len(actors))
+    c2.metric("Repeat actors (2+ sessions)", sum(1 for a in actors if a["session_count"] > 1))
+    c3.metric("Unique IPs", len({ip for a in actors for ip in a["ips"]}))
+    c4.metric("Max threat seen", max(a["max_threat_score"] for a in actors))
+
+    for actor in actors:
+        risk = "🔴" if actor["max_threat_score"] >= 80 else ("🟡" if actor["max_threat_score"] >= 40 else "🟢")
+        with st.expander(
+            f"{risk} {actor['actor_id']} — {actor['session_count']} session(s), "
+            f"{actor['total_commands']} commands, last seen {str(actor['last_seen'])[:19]}"
+        ):
+            col1, col2 = st.columns(2)
+            with col1:
+                st.markdown("**IPs**")
+                for ip in actor["ips"]:
+                    st.code(ip)
+                st.markdown("**Client versions**")
+                for cv in actor.get("client_versions", []):
+                    st.text(cv)
+                st.markdown(f"**Risk levels:** {', '.join(actor.get('risk_levels', [])) or 'n/a'}")
+            with col2:
+                st.markdown("**Credentials seen**")
+                for cred in actor.get("credentials_seen", [])[:10]:
+                    st.text(cred)
+                st.markdown("**MITRE techniques**")
+                st.text(", ".join(actor.get("techniques", [])[:15]) or "none")
+            st.markdown("**Sessions**")
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "session_id": actor["session_ids"],
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
