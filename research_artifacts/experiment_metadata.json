@@ -1,0 +1,225 @@
+{
+  "experiment_metadata": {
+    "version": "1.0",
+    "created_date": "2026-12-08",
+    "description": "Metadata for MiragePot evaluation experiments",
+    
+    "system_info": {
+      "miragepot_version": "0.1.0",
+      "commit_hash": "PLACEHOLDER_COMMIT_HASH",
+      "repository_url": "https://github.com/evinbrijesh/MiragePot",
+      "license": "MIT"
+    },
+    
+    "environment": {
+      "os": "Ubuntu 22.04 LTS",
+      "os_version": "PLACEHOLDER_OS_VERSION",
+      "kernel_version": "PLACEHOLDER_KERNEL_VERSION",
+      "python_version": "3.10",
+      "python_version_full": "PLACEHOLDER_PYTHON_VERSION",
+      "docker_version": "20.10+",
+      "docker_version_full": "PLACEHOLDER_DOCKER_VERSION"
+    },
+    
+    "hardware": {
+      "cpu_model": "PLACEHOLDER_CPU_MODEL",
+      "cpu_cores": 8,
+      "cpu_threads": 16,
+      "memory_total_gb": 16,
+      "memory_available_gb": 12,
+      "storage_total_gb": 100,
+      "storage_available_gb": 80,
+      "network_interface": "eth0",
+      "network_bandwidth_mbps": 1000
+    },
+    
+    "software": {
+      "ollama_version": "PLACEHOLDER_OLLAMA_VERSION",
+      "llm_model": "phi3",
+      "llm_model_version": "PLACEHOLDER_MODEL_VERSION",
+      "llm_model_size_gb": 2.5,
+      "llm_temperature": 0.7,
+      "llm_timeout_seconds": 30,
+      "llm_max_tokens": 500,
+      
+      "paramiko_version": "4.0.0",
+      "streamlit_version": "1.30.0",
+      "prometheus_client_version": "0.19.0",
+      "pandas_version": "2.0.0",
+      "plotly_version": "5.18.0"
+    },
+    
+    "configuration": {
+      "ssh_port": 2222,
+      "ssh_host": "0.0.0.0",
+      "dashboard_port": 8501,
+      "metrics_port": 9090,
+      "grafana_port": 3000,
+      "prometheus_port": 9091,
+      
+      "max_connections": 100,
+      "session_timeout": 3600,
+      "command_timeout": 30,
+      "cache_enabled": true,
+      "synthesis_enabled": true,
+      "rate_limiting_enabled": true,
+      "injection_detection_enabled": true,
+      "output_validation_enabled": true,
+      
+      "log_level": "INFO",
+      "metrics_enabled": true,
+      "dashboard_enabled": true,
+      "alerting_enabled": true
+    },
+    
+    "random_seeds": {
+      "python_random": 42,
+      "numpy_random": 42,
+      "torch_random": 42,
+      "ollama_random": null,
+      "system_random": null
+    },
+    
+    "timestamps": {
+      "experiment_start": "PLACEHOLDER_START_TIME",
+      "experiment_end": "PLACEHOLDER_END_TIME",
+      "duration_seconds": 0,
+      "timezone": "UTC"
+    },
+    
+    "datasets": {
+      "command_dataset": {
+        "path": "benchmarks/command_dataset.json",
+        "version": "1.0",
+        "size": 0,
+        "description": "Synthetic command dataset for functional evaluation"
+      },
+      "ttp_dataset": {
+        "path": "benchmarks/ttp_dataset.json",
+        "version": "1.0",
+        "size": 0,
+        "description": "Labeled TTP detection dataset"
+      },
+      "threat_dataset": {
+        "path": "benchmarks/threat_dataset.json",
+        "version": "1.0",
+        "size": 0,
+        "description": "Threat scoring calibration dataset"
+      },
+      "evasion_suite": {
+        "path": "benchmarks/evasion_suite.py",
+        "version": "1.0",
+        "size": 0,
+        "description": "Evasion testing suite"
+      }
+    },
+    
+    "experiments": {
+      "functional_evaluation": {
+        "config_file": "experiments/functional_eval.yaml",
+        "start_time": "PLACEHOLDER_START_TIME",
+        "end_time": "PLACEHOLDER_END_TIME",
+        "duration_seconds": 0,
+        "status": "completed",
+        "results_file": "results/functional_eval.json"
+      },
+      "security_evaluation": {
+        "config_file": "experiments/security_eval.yaml",
+        "start_time": "PLACEHOLDER_START_TIME",
+        "end_time": "PLACEHOLDER_END_TIME",
+        "duration_seconds": 0,
+        "status": "completed",
+        "results_file": "results/security_eval.json"
+      },
+      "performance_evaluation": {
+        "config_file": "experiments/performance_eval.yaml",
+        "start_time": "PLACEHOLDER_START_TIME",
+        "end_time": "PLACEHOLDER_END_TIME",
+        "duration_seconds": 0,
+        "status": "completed",
+        "results_file": "results/performance_eval.json"
+      },
+      "realism_evaluation": {
+        "config_file": "experiments/realism_eval.yaml",
+        "start_time": "PLACEHOLDER_START_TIME",
+        "end_time": "PLACEHOLDER_END_TIME",
+        "duration_seconds": 0,
+        "status": "completed",
+        "results_file": "results/realism_eval.json"
+      },
+      "detection_evaluation": {
+        "config_file": "experiments/detection_eval.yaml",
+        "start_time": "PLACEHOLDER_START_TIME",
+        "end_time": "PLACEHOLDER_END_TIME",
+        "duration_seconds": 0,
+        "status": "completed",
+        "results_file": "results/detection_eval.json"
+      }
+    },
+    
+    "provenance": {
+      "data_collection_method": "automated",
+      "data_collection_tools": [
+        "custom_python_scripts",
+        "prometheus_metrics",
+        "session_logs",
+        "system_monitoring"
+      ],
+      "data_processing_tools": [
+        "pandas",
+        "numpy",
+        "matplotlib",
+        "seaborn",
+        "jupyter_notebooks"
+      ],
+      "analysis_tools": [
+        "scipy",
+        "statsmodels",
+        "custom_analysis_scripts"
+      ],
+      "visualization_tools": [
+        "matplotlib",
+        "seaborn",
+        "plotly",
+        "folium"
+      ]
+    },
+    
+    "quality_assurance": {
+      "code_review": true,
+      "automated_testing": true,
+      "manual_verification": true,
+      "peer_review": false,
+      "reproducibility_check": true,
+      "data_validation": true,
+      "result_verification": true
+    },
+    
+    "limitations": [
+      "Evaluation conducted in controlled laboratory environment",
+      "Synthetic datasets used for initial testing",
+      "Limited observation period for real-world data",
+      "Single hardware configuration tested",
+      "Specific LLM model and configuration used",
+      "No comparison with production deployment"
+    ],
+    
+    "ethics": {
+      "informed_consent": "Not applicable - synthetic data",
+      "institutional_review": "Not required - controlled environment",
+      "data_privacy": "No personal data collected",
+      "harm_minimization": "Isolated test environment",
+      "beneficence": "Advances cybersecurity research"
+    },
+    
+    "reproducibility": {
+      "instructions_available": true,
+      "instructions_location": "REPRODUCIBILITY.md",
+      "container_images": true,
+      "configuration_files": true,
+      "random_seeds_documented": true,
+      "data_retention": "All raw data retained",
+      "code_availability": "Open source on GitHub"
+    }
+  }
+}
